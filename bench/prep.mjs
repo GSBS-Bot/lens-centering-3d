@@ -26,9 +26,10 @@ const map = {
   'analysis/aberr.js': 'an_aberr.mjs',
   'analysis/illum.js': 'an_illum.mjs',
   'analysis/wavefront.js': 'an_wavefront.mjs',
+  'analysis/tolerance.js': 'an_tolerance.mjs',
 };
 const flat = { glass: 'core_glass.mjs', surface: 'core_surface.mjs', raytrace: 'core_raytrace.mjs', beam: 'core_beam.mjs',
-  spot: 'an_spot.mjs', fan: 'an_fan.mjs', aberr: 'an_aberr.mjs', illum: 'an_illum.mjs', wavefront: 'an_wavefront.mjs' };
+  spot: 'an_spot.mjs', fan: 'an_fan.mjs', aberr: 'an_aberr.mjs', illum: 'an_illum.mjs', wavefront: 'an_wavefront.mjs', tolerance: 'an_tolerance.mjs' };
 
 function rewrite(t) {
   // 1) 去掉 ?v=xxx
