@@ -543,7 +543,7 @@ function setPanelTab(which) {
   else if (isTol) updateTol();
 }
 // ======================= 公差（P4 UI）=======================
-let _tolPool = null, _tolPoolReq = 0, _tolGen = 0, _tolLast = null;
+let _tolPool = null, _tolPoolReq = 0, _tolGen = 0, _tolLast = null, _tolInit = false;
 function _tolPoolOK() { return typeof Worker !== 'undefined'; }
 function _ensureTolPool(n) {
   try {
@@ -592,14 +592,16 @@ function populateTolSelects() {
   if (tolField) {
     const list = parseFields(fvalsEl?.value); if (!list.length) list.push(0);
     const cur = tolField.value;
+    const def = list.some(f => Math.abs(+f) < 1e-9) ? '0' : String(list[0]);   // 默认只分析 0 视场
     tolField.innerHTML = '<option value="all">全部</option>' + list.map(f => `<option value="${f}">${f}</option>`).join('');
-    tolField.value = (cur && tolField.querySelector(`option[value="${cur}"]`)) ? cur : 'all';
+    tolField.value = (!_tolInit) ? def : ((cur && tolField.querySelector(`option[value="${cur}"]`)) ? cur : def);
   }
   if (tolWavelength) {
     const wl = activeLambdas().lambdas; const cur = tolWavelength.value;
     tolWavelength.innerHTML = '<option value="all">全部(复色)</option><option value="primary">主波长</option>' + wl.map(w => `<option value="${w.nm}">${Math.round(w.nm)}nm</option>`).join('');
-    tolWavelength.value = (cur && tolWavelength.querySelector(`option[value="${cur}"]`)) ? cur : 'primary';
+    tolWavelength.value = (!_tolInit) ? 'all' : ((cur && tolWavelength.querySelector(`option[value="${cur}"]`)) ? cur : 'all');   // 默认复色
   }
+  _tolInit = true;
 }
 function _tolSync(cfg, fields, trials) {
   try { return toleranceAnalysis(sys, fields, Object.assign({}, cfg, { trials })); } catch (e) { return null; }
@@ -609,10 +611,10 @@ function updateTol() {
   const gen = ++_tolGen;
   const mode = fmodeEl?.value || 'angle';
   const baseList = parseFields(fvalsEl?.value); if (!baseList.length) baseList.push(0);
-  const fsel = tolField?.value || 'all';
+  const fsel = tolField?.value || '0';
   const fields = fsel === 'all' ? baseList : [+fsel];
   const wlAll = activeLambdas().lambdas; const pri = wlAll[activeLambdas().primary] || wlAll[0];
-  const wsel = tolWavelength?.value || 'primary';
+  const wsel = tolWavelength?.value || 'all';
   let lambdas;
   if (wsel === 'all') lambdas = wlAll.map(w => ({ nm: w.nm, weight: w.weight ?? 1 }));
   else if (wsel === 'primary') lambdas = [{ nm: pri.nm || 587.56, weight: 1 }];

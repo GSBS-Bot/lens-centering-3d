@@ -12,7 +12,7 @@
     // 版本自检：CDN/浏览器可能缓存 HTML（max-age=600）。拉取 version.txt（禁缓存），
     // 若与内置版本不同则用 appv 参数强制重新加载 HTML，避免看到旧版。
     (function () {
-      var APP = '3.0.3';
+      var APP = '3.0.4';
       try {
         fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })
           .then(function (r) { return r.ok ? r.text() : ''; })
@@ -157,7 +157,7 @@
               <label title="蒙特卡洛试验次数">试验 <input id="tolTrials" type="number" value="500" min="20" max="20000" step="50"></label>
               <label title="判据阈值(μm)；留空=2×名义">阈值 <input id="tolThr" type="number" placeholder="自动" step="0.1"> μm</label>
               <label title="视场">场 <select id="tolField"><option value="all">全部</option></select></label>
-              <label title="波长">波长 <select id="tolWavelength"><option value="primary">主波长</option></select></label>
+              <label title="波长">波长 <select id="tolWavelength"><option value="all">全部(复色)</option><option value="primary">主波长</option></select></label>
               <button id="tolRunBtn" type="button">运行公差</button>
               <span id="tolStatus" class="bfval"></span>
             </div>
@@ -194,6 +194,6 @@
       </section>
     </main>
   </div>
-  <script type="module" src="js/main.js?v=1.5.33"></script>
+  <script type="module" src="js/main.js?v=1.5.34"></script>
 </body>
 </html>
