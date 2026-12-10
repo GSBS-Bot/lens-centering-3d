@@ -26,7 +26,7 @@ function paraxChiefHeight(sys, surfaceList, thetaDeg, lam, zEP) {
 // ---- 场曲/像散 + 畸变：逐视场、逐波长 求 主光线像高(畸变) 与 子午 T / 弧矢 S 焦移 ----
 // 场角：角度模式=场值；高度模式按【近轴像高】反推 θ=atan(h/EFL)（与 Zemax 场定义一致）。
 // 畸变% = (|实像高| − |近轴主光像高|)/|近轴主光像高| ×100（近轴值由 paraxChiefHeight 追迹）。
-// 场曲 Z 式：T/S = 边缘光线(py/px=±1)与主光线的轴向交点。每波长各算一组（Zemax 场曲图按波长分色）。
+// 场曲/像散(对齐友站)：光阑处 ±0.02·epr 一对子午光线交点=T，px+δ 光线 x=0 交点=S；均相对【像面】。
 export function fieldAberrations(sys, surfaceList, cfg = {}) {
   const mode = cfg.mode === 'height' ? 'height' : 'angle';
   const lambdas = (cfg.lambdas && cfg.lambdas.length) ? cfg.lambdas
@@ -79,35 +79,24 @@ export function fieldAberrations(sys, surfaceList, cfg = {}) {
       const hp = ((Math.abs(efl) > 1e-9) ? efl * Math.tan(ang) : (mode === 'height' ? fv : 0)) * scaleOf(wi);
       const refH = Math.abs(hp) > 1e-9 ? Math.abs(hp) : 1e-9;
       const dist = (Math.abs(ch.y) - Math.abs(hp)) / refH * 100;
-      const chiefCross = (e, key) => {
-        const ax = key === 'y' ? 'y' : 'x', ak = key === 'y' ? 'uy' : 'ux';
-        const ref = key === 'y' ? ch.y : ch.x, refU = key === 'y' ? ch.uy : ch.ux;
-        const du = e[ak] - refU;
-        if (Math.abs(du) < 1e-9) return null;              // 边缘光线近似平行 -> 无有效交点，剔除
-        const z = (ref - e[ax]) / du;
+      // 场曲/像散对齐友站：光阑处 ±0.02·epr 一对子午光线交点=T；px+δ 光线 x=0 交点=S；均相对像面。
+      const DD = 0.02;
+      const crossYZ = (a, e) => {
+        if (!a || !e) return null;
+        const du = a.uy - e.uy;
+        if (Math.abs(du) < 1e-9) return null;
+        const z = (e.y - a.y) / du;                 // 两子午光线在 y-z 面的交点(相对像面)
         return (isFinite(z) && Math.abs(z) < 1e4) ? z : null;
       };
-      const tz = [hitAt(0, 1, L)].map(e => e && chiefCross(e, 'y')).filter(z => z !== null && z !== undefined);
-      const sz = [hitAt(1, 0, L), hitAt(-1, 0, L)].map(e => e && chiefCross(e, 'x')).filter(z => z !== null && z !== undefined);
-      const avg = arr => arr.length ? arr.reduce((a, b2) => a + b2, 0) / arr.length : 0;
+      const zT = crossYZ(hitAt(0, DD, L), hitAt(0, -DD, L));
+      const rS = hitAt(DD, 0, L);
+      const zS = (rS && Math.abs(rS.ux) > 1e-9) ? (-rS.x / rS.ux) : null;   // 弧矢光线 x=0 交点
       return {
         nm: wl.nm, color: wl.color, ok: true, realY: ch.y, idealY: hp, dist,
-        _rawT: avg(tz), tFocus: avg(tz), sFocus: avg(sz),
+        _rawT: zT, tFocus: (zT == null ? 0 : zT), sFocus: (zS == null ? 0 : zS),
       };
     });
     items.push({ field: fv, ok: true, theta: thetaDeg, perWl });
-  }
-  // 子午场曲按 Zemax 口径：+1 边缘光线×主光线，相对轴上归零
-  const axis = items.find(it => it.ok && Math.abs(it.field) < 1e-9);
-  if (axis) {
-    const aT = axis.perWl.map(p => (p.ok ? p._rawT : 0));
-    for (const it of items) {
-      if (!it.ok) continue;
-      for (let wi = 0; wi < it.perWl.length; wi++) {
-        const p = it.perWl[wi];
-        if (p.ok) p.tFocus = p._rawT - aT[wi];
-      }
-    }
   }
   return { mode, efl, wl: lambdas.map(w => ({ nm: w.nm, color: w.color })), items };
 }

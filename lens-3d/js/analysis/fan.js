@@ -40,9 +40,16 @@ export function traceRayFan(sys, surfaceList, cfg = {}) {
   };
   const ch = hit(0, 0);
   if (!ch) return { ...base, ok: false, epd };
-  const cx = ch.x, cy = ch.y;
+  // 光扇图零位对齐友站：各波长均相对【主波长主光线像点】归零(波长间纵向错开=倍率色差)
+  const refLam = cfg.refLambdaUm ?? lam;
+  let refX = ch.x, refY = ch.y;
+  if (Math.abs(refLam - lam) > 1e-12) {
+    const br = traceFieldBundle(sys, surfaceList, { mode, field: fv, nPupil: 1, lambdaUm: refLam });
+    const cr = br.chief;
+    if (cr && cr.imageX != null && cr.imageY != null) { refX = cr.imageX; refY = cr.imageY; }
+  }
   const mer = [], sag = [];
-  for (let k = 0; k < N; k++) { const p = -1 + 2 * k / (N - 1); const a = hit(0, p); mer.push({ p, e: a ? a.y - cy : null }); }
-  for (let k = 0; k < N; k++) { const p = -1 + 2 * k / (N - 1); const a = hit(p, 0); sag.push({ p, e: a ? a.x - cx : null }); }
-  return { field: fv, mode, mer, sag, ok: true, epd, chiefX: cx, chiefY: cy };
+  for (let k = 0; k < N; k++) { const p = -1 + 2 * k / (N - 1); const a = hit(0, p); mer.push({ p, e: a ? a.y - refY : null }); }
+  for (let k = 0; k < N; k++) { const p = -1 + 2 * k / (N - 1); const a = hit(p, 0); sag.push({ p, e: a ? a.x - refX : null }); }
+  return { field: fv, mode, mer, sag, ok: true, epd, chiefX: refX, chiefY: refY };
 }
