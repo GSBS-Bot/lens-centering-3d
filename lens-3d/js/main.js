@@ -678,23 +678,23 @@ function updateTol() {
       const bh = c / cmax * (hy1 - hy0);
       g.push(`<rect x="${(hx0 + b * bw + 1).toFixed(1)}" y="${(hy1 - bh).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${bh.toFixed(1)}" fill="#4cc2ff" opacity=".85"/>`);
     }
-    for (let k = 0; k <= 5; k++) { const v = lo + (hi - lo) * k / 5, x = X(v); g.push(`<line x1="${x.toFixed(1)}" y1="${hy1}" x2="${x.toFixed(1)}" y2="${hy1 + 4}" stroke="#9caab4"/>`); g.push(`<text x="${x.toFixed(1)}" y="${hy1 + 16}" text-anchor="middle" fill="#9caab4" font-size="9.5" font-family="${mono}">${v.toFixed(1)}</text>`); }
+    for (let k = 0; k <= 5; k++) { const v = lo + (hi - lo) * k / 5, x = X(v); g.push(`<line x1="${x.toFixed(1)}" y1="${hy1}" x2="${x.toFixed(1)}" y2="${hy1 + 4}" stroke="#9caab4"/>`); g.push(`<text x="${x.toFixed(1)}" y="${hy1 + 16}" text-anchor="middle" fill="#9caab4" font-size="10.5" font-family="${mono}">${v.toFixed(1)}</text>`); }
     if (res.thresholdUm != null && res.thresholdUm > lo && res.thresholdUm < hi) {
       const x = X(res.thresholdUm);
       g.push(`<line x1="${x.toFixed(1)}" y1="${hy0}" x2="${x.toFixed(1)}" y2="${hy1}" stroke="#3ddc97" stroke-width="1.4" stroke-dasharray="5 3"/>`);
-      g.push(`<text x="${(x + 4).toFixed(1)}" y="${hy0 + 12}" fill="#3ddc97" font-size="10" font-family="${mono}">阈值 ${res.thresholdUm.toFixed(1)}μm</text>`);
+      g.push(`<text x="${(x + 4).toFixed(1)}" y="${hy0 + 12}" fill="#3ddc97" font-size="11" font-family="${mono}">阈值 ${res.thresholdUm.toFixed(1)}μm</text>`);
     }
   }
-  g.push(`<text x="${(hx0 + hx1) / 2}" y="${hy1 + 34}" text-anchor="middle" fill="#9caab4" font-size="10.5" font-family="${mono}">RMS (μm)</text>`);
+  g.push(`<text x="${(hx0 + hx1) / 2}" y="${hy1 + 34}" text-anchor="middle" fill="#9caab4" font-size="11.5" font-family="${mono}">RMS (μm)</text>`);
   const sx0 = 640, sx1 = 970, sy0 = 70, sy1 = 360, N = Math.min(10, res.sensitivity.length);
   g.push(`<text x="${(sx0 + sx1) / 2}" y="${sy0 - 8}" text-anchor="middle" fill="#E6EDF1" font-size="11.5" font-family="${mono}">灵敏度 Top${N}（±1σ 的 RMS 变化 μm）</text>`);
   const sMax = Math.max(1e-9, ...res.sensitivity.slice(0, N).map(s => s.dRmsUm || 0));
   for (let i = 0; i < N; i++) {
     const s = res.sensitivity[i]; const yy = sy0 + i * ((sy1 - sy0) / Math.max(1, N));
     const w = (s.dRmsUm || 0) / sMax * (sx1 - sx0 - 150);
-    g.push(`<text x="${sx0}" y="${(yy + 9).toFixed(1)}" fill="#9caab4" font-size="10" font-family="${mono}">${s.label}</text>`);
+    g.push(`<text x="${sx0}" y="${(yy + 9).toFixed(1)}" fill="#9caab4" font-size="11" font-family="${mono}">${s.label}</text>`);
     g.push(`<rect x="${sx0 + 80}" y="${(yy + 1).toFixed(1)}" width="${Math.max(0, w).toFixed(1)}" height="10" fill="#ffb021" opacity=".85"/>`);
-    g.push(`<text x="${sx0 + 84 + w}" y="${(yy + 9).toFixed(1)}" fill="#E6EDF1" font-size="9.5" font-family="${mono}">${s.dRmsUm == null ? '—' : s.dRmsUm.toFixed(3)}</text>`);
+    g.push(`<text x="${sx0 + 84 + w}" y="${(yy + 9).toFixed(1)}" fill="#E6EDF1" font-size="10.5" font-family="${mono}">${s.dRmsUm == null ? '—' : s.dRmsUm.toFixed(3)}</text>`);
   }
   const fmt = v => (v == null || !isFinite(v)) ? '—' : v.toFixed(2);
   const y = 400;
@@ -783,7 +783,7 @@ function renderSpotSVG(el, spots, wlList, win, primaryNm, airyR) {
   let lx = W - pad - _lgStep * wlList.length;
   for (const w of wlList) {
     g.push(`<circle cx="${lx + 5}" cy="12" r="4.5" fill="${adaptHexStr(w.color)}"/>`);
-    g.push(`<text x="${lx + 14}" y="16" fill="#9caab4" font-size="10" text-anchor="start" font-family="ui-monospace,monospace">${w.nm.toFixed(2)}</text>`);
+    g.push(`<text x="${lx + 14}" y="16" fill="#9caab4" font-size="11" text-anchor="start" font-family="ui-monospace,monospace">${w.nm.toFixed(2)}</text>`);
     lx += _lgStep;
   }
   const sc = (plotSize / 2) / win;
@@ -904,7 +904,7 @@ function renderAberFanSVG(el, fans, wlList, mode, primaryNm) {
   let lx = W - pad - _lgStep * wlList.length;
   for (const w of wlList) {
     g.push(`<circle cx="${lx + 5}" cy="12" r="4.5" fill="${adaptHexStr(w.color)}"/>`);
-    g.push(`<text x="${lx + 14}" y="16" fill="#9caab4" font-size="10" text-anchor="start" font-family="ui-monospace,monospace">${w.nm.toFixed(2)}</text>`);
+    g.push(`<text x="${lx + 14}" y="16" fill="#9caab4" font-size="11" text-anchor="start" font-family="ui-monospace,monospace">${w.nm.toFixed(2)}</text>`);
     lx += _lgStep;
   }
   const scY = (plotSize / 2) / emax;
@@ -965,19 +965,19 @@ function renderAberFdSVG(el, res, mode, primaryNm) {
   for (let k = -2; k <= 2; k++) {
     const v = (k / 2) * fm, x = xT(v);
     g.push(`<line x1="${x.toFixed(1)}" y1="${mt}" x2="${x.toFixed(1)}" y2="${mt + ph}" stroke="${k === 0 ? '#6D7B86' : '#1b232d'}" stroke-width="${k === 0 ? 1.2 : 1}"/>`);
-    g.push(`<text x="${x.toFixed(1)}" y="${mt + ph + 16}" text-anchor="middle" fill="#9caab4" font-size="10" font-family="${mono}">${v.toFixed(2)}</text>`);
+    g.push(`<text x="${x.toFixed(1)}" y="${mt + ph + 16}" text-anchor="middle" fill="#9caab4" font-size="11" font-family="${mono}">${v.toFixed(2)}</text>`);
     const u = (k / 2) * dm, xx = xD(u);
     g.push(`<line x1="${xx.toFixed(1)}" y1="${mt}" x2="${xx.toFixed(1)}" y2="${mt + ph}" stroke="${k === 0 ? '#6D7B86' : '#1b232d'}" stroke-width="${k === 0 ? 1.2 : 1}"/>`);
-    g.push(`<text x="${xx.toFixed(1)}" y="${mt + ph + 16}" text-anchor="middle" fill="#9caab4" font-size="10" font-family="${mono}">${u.toFixed(2)}</text>`);
+    g.push(`<text x="${xx.toFixed(1)}" y="${mt + ph + 16}" text-anchor="middle" fill="#9caab4" font-size="11" font-family="${mono}">${u.toFixed(2)}</text>`);
   }
   for (let k = 0; k <= 4; k++) {
     const f = vmax * k / 4, y = ys(f);
     g.push(`<line x1="${lx0}" y1="${y.toFixed(1)}" x2="${lx0 + lw}" y2="${y.toFixed(1)}" stroke="#1b232d" stroke-width="1"/>`);
     g.push(`<line x1="${rx0}" y1="${y.toFixed(1)}" x2="${rx0 + rw}" y2="${y.toFixed(1)}" stroke="#1b232d" stroke-width="1"/>`);
-    g.push(`<text x="${lx0 - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#9caab4" font-size="10" font-family="${mono}">${f.toFixed(vmax < 5 ? 2 : 1)}</text>`);
+    g.push(`<text x="${lx0 - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#9caab4" font-size="11" font-family="${mono}">${f.toFixed(vmax < 5 ? 2 : 1)}</text>`);
   }
   const fldLab = mode === 'height' ? '视场 (mm)' : '视场 (°)';
-  g.push(`<text transform="translate(${lx0 - 52} ${mt + ph / 2}) rotate(-90)" text-anchor="middle" fill="#9caab4" font-size="10" font-family="${mono}">${fldLab}</text>`);
+  g.push(`<text transform="translate(${lx0 - 52} ${mt + ph / 2}) rotate(-90)" text-anchor="middle" fill="#9caab4" font-size="11" font-family="${mono}">${fldLab}</text>`);
   g.push(`<rect x="${lx0}" y="${mt}" width="${lw}" height="${ph}" fill="none" stroke="#4F7D89" stroke-width="1"/>`);
   g.push(`<rect x="${rx0}" y="${mt}" width="${rw}" height="${ph}" fill="none" stroke="#4F7D89" stroke-width="1"/>`);
   g.push(`<text x="${lx0 + lw / 2}" y="${mt - 8}" text-anchor="middle" fill="#E6EDF1" font-size="11.5" font-family="${mono}">场曲 (T 实线 / S 虚线)</text>`);
@@ -1002,7 +1002,7 @@ function renderAberFdSVG(el, res, mode, primaryNm) {
   let lgx = lx0;
   for (const w of wl) {
     g.push(`<line x1="${lgx}" y1="${mt + ph + 52}" x2="${lgx + 14}" y2="${mt + ph + 52}" stroke="${adaptHexStr(w.color)}" stroke-width="1.8"/>`);
-    g.push(`<text x="${lgx + 18}" y="${mt + ph + 56}" fill="#9caab4" font-size="10" font-family="${mono}">${w.nm.toFixed(1)}</text>`);
+    g.push(`<text x="${lgx + 18}" y="${mt + ph + 56}" fill="#9caab4" font-size="11" font-family="${mono}">${w.nm.toFixed(1)}</text>`);
     lgx += 74;
   }
   const last = items[items.length - 1];
@@ -1051,14 +1051,14 @@ function renderAberLsaSVG(el, res, primaryNm) {
   for (let k = -2; k <= 2; k++) {
     const v = (k / 2) * lm, x = xs(v);
     g.push(`<line x1="${x.toFixed(1)}" y1="${mt}" x2="${x.toFixed(1)}" y2="${mt + ph}" stroke="${k === 0 ? '#6D7B86' : '#1b232d'}" stroke-width="${k === 0 ? 1.2 : 1}"/>`);
-    g.push(`<text x="${x.toFixed(1)}" y="${mt + ph + 16}" text-anchor="middle" fill="#9caab4" font-size="10" font-family="${mono}">${v.toFixed(3)}</text>`);
+    g.push(`<text x="${x.toFixed(1)}" y="${mt + ph + 16}" text-anchor="middle" fill="#9caab4" font-size="11" font-family="${mono}">${v.toFixed(3)}</text>`);
   }
   for (let k = -2; k <= 2; k++) {
     const p = k / 2, y = yp(p);
     g.push(`<line x1="${lx0}" y1="${y.toFixed(1)}" x2="${lx0 + lw}" y2="${y.toFixed(1)}" stroke="${k === 0 ? '#6D7B86' : '#1b232d'}" stroke-width="${k === 0 ? 1.2 : 1}"/>`);
-    g.push(`<text x="${lx0 - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#9caab4" font-size="10" font-family="${mono}">${(p).toFixed(1)}</text>`);
+    g.push(`<text x="${lx0 - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#9caab4" font-size="11" font-family="${mono}">${(p).toFixed(1)}</text>`);
   }
-  g.push(`<text transform="translate(${lx0 - 52} ${mt + ph / 2}) rotate(-90)" text-anchor="middle" fill="#9caab4" font-size="10" font-family="${mono}">归一化瞳高</text>`);
+  g.push(`<text transform="translate(${lx0 - 52} ${mt + ph / 2}) rotate(-90)" text-anchor="middle" fill="#9caab4" font-size="11" font-family="${mono}">归一化瞳高</text>`);
   g.push(`<rect x="${lx0}" y="${mt}" width="${lw}" height="${ph}" fill="none" stroke="#4F7D89" stroke-width="1"/>`);
   g.push(`<text x="${lx0 + lw / 2}" y="${mt - 8}" text-anchor="middle" fill="#E6EDF1" font-size="11.5" font-family="${mono}">焦移 (mm)</text>`);
   g.push(`<text x="${lx0 + lw / 2}" y="${mt + ph + 34}" text-anchor="middle" fill="#9caab4" font-size="11" font-family="${mono}">毫米（0 = 像面，负 = 靠向镜头）</text>`);
@@ -1066,13 +1066,13 @@ function renderAberLsaSVG(el, res, primaryNm) {
   if (Math.abs(zP) > 1e-6) {
     const xi = xs(zP);
     g.push(`<line x1="${xi.toFixed(1)}" y1="${mt}" x2="${xi.toFixed(1)}" y2="${mt + ph}" stroke="#ffb300" stroke-width="1.2" stroke-dasharray="5 3" opacity=".9"/>`);
-    g.push(`<text x="${(xi + 4).toFixed(1)}" y="${mt + 12}" fill="#ffb300" font-size="10" font-family="${mono}">近轴焦点</text>`);
+    g.push(`<text x="${(xi + 4).toFixed(1)}" y="${mt + 12}" fill="#ffb300" font-size="11" font-family="${mono}">近轴焦点</text>`);
   }
   // 最佳像面（点击「最佳对焦」后出现）
   if (typeof bfShift === 'number' && isFinite(bfShift)) {
     const xb = xs(bfShift);
     g.push(`<line x1="${xb.toFixed(1)}" y1="${mt}" x2="${xb.toFixed(1)}" y2="${mt + ph}" stroke="#3ddc97" stroke-width="1.2" stroke-dasharray="3 3" opacity=".9"/>`);
-    g.push(`<text x="${(xb + 4).toFixed(1)}" y="${mt + 26}" fill="#3ddc97" font-size="10" font-family="${mono}">最佳</text>`);
+    g.push(`<text x="${(xb + 4).toFixed(1)}" y="${mt + 26}" fill="#3ddc97" font-size="11" font-family="${mono}">最佳</text>`);
   }
   for (const w of perWl) {
     const pts = w.pts.filter(q => q.lsa != null).map(q => `${xs(q.lsa).toFixed(1)},${yp(q.p).toFixed(1)}`);
@@ -1205,13 +1205,13 @@ function renderIllumSVG(el, res, designFields, mode, nm) {
   for (let k = 0; k <= 5; k++) {
     const ri = k / 5, y = ys(ri);
     g.push(`<line x1="${ml}" y1="${y.toFixed(1)}" x2="${ml + pw}" y2="${y.toFixed(1)}" stroke="#1b232d" stroke-width="1"/>`);
-    g.push(`<text x="${ml - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#9caab4" font-size="10" font-family="ui-monospace,monospace">${(ri * 100).toFixed(0)}%</text>`);
+    g.push(`<text x="${ml - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#9caab4" font-size="11" font-family="ui-monospace,monospace">${(ri * 100).toFixed(0)}%</text>`);
   }
   const nxt = 6;
   for (let k = 0; k <= nxt; k++) {
     const f = fmax * k / nxt, x = xs(f);
     g.push(`<line x1="${x.toFixed(1)}" y1="${mt}" x2="${x.toFixed(1)}" y2="${mt + ph}" stroke="#1b232d" stroke-width="1"/>`);
-    g.push(`<text x="${x.toFixed(1)}" y="${mt + ph + 16}" text-anchor="middle" fill="#9caab4" font-size="10" font-family="ui-monospace,monospace">${f.toFixed(fmax < 5 ? 2 : 1)}</text>`);
+    g.push(`<text x="${x.toFixed(1)}" y="${mt + ph + 16}" text-anchor="middle" fill="#9caab4" font-size="11" font-family="ui-monospace,monospace">${f.toFixed(fmax < 5 ? 2 : 1)}</text>`);
   }
   g.push(`<rect x="${ml}" y="${mt}" width="${pw}" height="${ph}" fill="none" stroke="#4F7D89" stroke-width="1"/>`);
   if (items.length >= 2) {
@@ -1225,9 +1225,9 @@ function renderIllumSVG(el, res, designFields, mode, nm) {
   }
   // 图例
   const ly = H - 34;
-  g.push(`<line x1="${ml}" y1="${ly}" x2="${ml + 22}" y2="${ly}" stroke="#4cc2ff" stroke-width="2"/><text x="${ml + 28}" y="${ly + 4}" fill="#9caab4" font-size="10" font-family="ui-monospace,monospace">相对照度 RI</text>`);
-  g.push(`<line x1="${ml + 122}" y1="${ly}" x2="${ml + 144}" y2="${ly}" stroke="#6D7B86" stroke-width="1.2" stroke-dasharray="4 3"/><text x="${ml + 150}" y="${ly + 4}" fill="#9caab4" font-size="10" font-family="ui-monospace,monospace">cos⁴θ 自然渐晕</text>`);
-  g.push(`<circle cx="${ml + 288}" cy="${ly}" r="3.4" fill="none" stroke="#3ddc97" stroke-width="1.3"/><text x="${ml + 296}" y="${ly + 4}" fill="#9caab4" font-size="10" font-family="ui-monospace,monospace">设计视场</text>`);
+  g.push(`<line x1="${ml}" y1="${ly}" x2="${ml + 22}" y2="${ly}" stroke="#4cc2ff" stroke-width="2"/><text x="${ml + 28}" y="${ly + 4}" fill="#9caab4" font-size="11" font-family="ui-monospace,monospace">相对照度 RI</text>`);
+  g.push(`<line x1="${ml + 122}" y1="${ly}" x2="${ml + 144}" y2="${ly}" stroke="#6D7B86" stroke-width="1.2" stroke-dasharray="4 3"/><text x="${ml + 150}" y="${ly + 4}" fill="#9caab4" font-size="11" font-family="ui-monospace,monospace">cos⁴θ 自然渐晕</text>`);
+  g.push(`<circle cx="${ml + 288}" cy="${ly}" r="3.4" fill="none" stroke="#3ddc97" stroke-width="1.3"/><text x="${ml + 296}" y="${ly + 4}" fill="#9caab4" font-size="11" font-family="ui-monospace,monospace">设计视场</text>`);
   // 设计视场读数表
   const dv = designFields.map(f => {
     const o = nearest(items, Math.abs(+f));
@@ -1341,13 +1341,13 @@ function renderMtfSVG(el, d) {
   for (let k = 0; k <= 5; k++) {
     const m = k / 5, y = ys(m);
     g.push(`<line x1="${ml}" y1="${y.toFixed(1)}" x2="${ml + pw}" y2="${y.toFixed(1)}" stroke="#1b232d" stroke-width="1"/>`);
-    g.push(`<text x="${ml - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#9caab4" font-size="10" font-family="ui-monospace,monospace">${(m * 100).toFixed(0)}%</text>`);
+    g.push(`<text x="${ml - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#9caab4" font-size="11" font-family="ui-monospace,monospace">${(m * 100).toFixed(0)}%</text>`);
   }
   const nx = 6;
   for (let k = 0; k <= nx; k++) {
     const nu = d.nuMax * k / nx, x = xs(nu);
     g.push(`<line x1="${x.toFixed(1)}" y1="${mt}" x2="${x.toFixed(1)}" y2="${mt + ph}" stroke="#1b232d" stroke-width="1"/>`);
-    g.push(`<text x="${x.toFixed(1)}" y="${mt + ph + 16}" text-anchor="middle" fill="#9caab4" font-size="10" font-family="ui-monospace,monospace">${nu.toFixed(0)}</text>`);
+    g.push(`<text x="${x.toFixed(1)}" y="${mt + ph + 16}" text-anchor="middle" fill="#9caab4" font-size="11" font-family="ui-monospace,monospace">${nu.toFixed(0)}</text>`);
   }
   g.push(`<rect x="${ml}" y="${mt}" width="${pw}" height="${ph}" fill="none" stroke="#4F7D89" stroke-width="1"/>`);
   g.push(`<text x="${ml + pw / 2}" y="${mt + ph + 32}" text-anchor="middle" fill="#9caab4" font-size="11" font-family="ui-monospace,monospace">空间频率 (lp/mm)</text>`);
@@ -1373,7 +1373,7 @@ function renderMtfSVG(el, d) {
     const s = d.sets[i], c = mtfHex(FIELDCOLS[i % FIELDCOLS.length]);
     const label = `${(+s.field).toFixed(2)}${d.mode === 'height' ? 'mm' : '°'}`;
     const txt = `场 ${label}  T${fRef.toFixed(0)}=${s.T[kRef].toFixed(2)} S${fRef.toFixed(0)}=${s.S[kRef].toFixed(2)}`;
-    g.push(`<line x1="${lx}" y1="${ly}" x2="${lx + 16}" y2="${ly}" stroke="${c}" stroke-width="2"/><text x="${lx + 20}" y="${ly + 4}" fill="#9caab4" font-size="10" font-family="ui-monospace,monospace">${txt}</text>`);
+    g.push(`<line x1="${lx}" y1="${ly}" x2="${lx + 16}" y2="${ly}" stroke="${c}" stroke-width="2"/><text x="${lx + 20}" y="${ly + 4}" fill="#9caab4" font-size="11" font-family="ui-monospace,monospace">${txt}</text>`);
     lx += 20 + txt.length * 6.4 + 14;
     if (lx > W - mr - 140 && i < d.sets.length - 1) { lx = ml; ly += 16; }
   }
@@ -1601,13 +1601,13 @@ function renderMtfFocusSVG(el, d) {
   for (let k = 0; k <= 5; k++) {
     const m = k / 5, y = ys(m);
     g.push(`<line x1="${ml}" y1="${y.toFixed(1)}" x2="${ml + pw}" y2="${y.toFixed(1)}" stroke="#1b232d" stroke-width="1"/>`);
-    g.push(`<text x="${ml - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#9caab4" font-size="10" font-family="ui-monospace,monospace">${(m * 100).toFixed(0)}%</text>`);
+    g.push(`<text x="${ml - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#9caab4" font-size="11" font-family="ui-monospace,monospace">${(m * 100).toFixed(0)}%</text>`);
   }
   const nx = 6;
   for (let k = 0; k <= nx; k++) {
     const z = -dmax + 2 * dmax * k / nx, x = xs(z);
     g.push(`<line x1="${x.toFixed(1)}" y1="${mt}" x2="${x.toFixed(1)}" y2="${mt + ph}" stroke="#1b232d" stroke-width="1"/>`);
-    g.push(`<text x="${x.toFixed(1)}" y="${mt + ph + 16}" text-anchor="middle" fill="#9caab4" font-size="10" font-family="ui-monospace,monospace">${fmt(z / toUm)}</text>`);
+    g.push(`<text x="${x.toFixed(1)}" y="${mt + ph + 16}" text-anchor="middle" fill="#9caab4" font-size="11" font-family="ui-monospace,monospace">${fmt(z / toUm)}</text>`);
   }
   g.push(`<rect x="${ml}" y="${mt}" width="${pw}" height="${ph}" fill="none" stroke="#4F7D89" stroke-width="1"/>`);
   g.push(`<text x="${ml + pw / 2}" y="${mt + ph + 32}" text-anchor="middle" fill="#9caab4" font-size="11" font-family="ui-monospace,monospace">离焦 (${unitTxt})</text>`);
@@ -1620,7 +1620,7 @@ function renderMtfFocusSVG(el, d) {
   if (d.dz.length) {
     const xb = xs(d.dz[bestI]);
     g.push(`<line x1="${xb.toFixed(1)}" y1="${mt}" x2="${xb.toFixed(1)}" y2="${mt + ph}" stroke="#3ddc97" stroke-width="1" stroke-dasharray="3 3" opacity=".9"/>`);
-    g.push(`<text x="${(xb + 4).toFixed(1)}" y="${mt + 12}" fill="#3ddc97" font-size="10" font-family="ui-monospace,monospace">最佳焦面 ${fmt(d.dz[bestI] / toUm)} ${unitTxt}</text>`);
+    g.push(`<text x="${(xb + 4).toFixed(1)}" y="${mt + 12}" fill="#3ddc97" font-size="11" font-family="ui-monospace,monospace">最佳焦面 ${fmt(d.dz[bestI] / toUm)} ${unitTxt}</text>`);
   }
   d.sets.forEach((s, i) => {
     const c = mtfHex(FIELDCOLS[i % FIELDCOLS.length]);
@@ -1635,7 +1635,7 @@ function renderMtfFocusSVG(el, d) {
     const label = `${(+s.field).toFixed(2)}${d.mode === 'height' ? 'mm' : '°'}`;
     const pk = s.T.length ? Math.max(...s.T) : 0;
     const txt = `场 ${label}  T峰值=${pk.toFixed(2)}`;
-    g.push(`<line x1="${lx}" y1="${ly}" x2="${lx + 16}" y2="${ly}" stroke="${c}" stroke-width="2"/><text x="${lx + 20}" y="${ly + 4}" fill="#9caab4" font-size="10" font-family="ui-monospace,monospace">${txt}</text>`);
+    g.push(`<line x1="${lx}" y1="${ly}" x2="${lx + 16}" y2="${ly}" stroke="${c}" stroke-width="2"/><text x="${lx + 20}" y="${ly + 4}" fill="#9caab4" font-size="11" font-family="ui-monospace,monospace">${txt}</text>`);
     lx += 20 + txt.length * 6.4 + 14;
     if (lx > W - mr - 140 && i < d.sets.length - 1) { lx = ml; ly += 16; }
   }

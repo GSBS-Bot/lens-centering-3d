@@ -12,7 +12,7 @@
   /* 设计系统：间距 / 圆角 / 字号 / 控件高度 / 层级 / 图表系列色 */
   --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
   --r-sm:6px; --r-md:8px; --r-lg:12px;
-  --fs-xs:10.5px; --fs-sm:12px; --fs-md:13px; --fs-lg:15px; --fs-xl:22px;
+  --fs-xs:12px; --fs-sm:12.5px; --fs-md:13.5px; --fs-lg:16px; --fs-xl:24px;
   --h-ctrl:29px;
   --e1:0 1px 2px rgba(0,0,0,.25); --e2:0 10px 30px rgba(0,0,0,.4);
   --series1:#4cc2ff; --series2:#ffb021; --series3:#3ddc97; --series4:#b388ff; --series5:#ff7a9c; --series6:#9ad0ff;
@@ -345,3 +345,19 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible, .theme-dot
 /* 点列图缩放滑块 */
 #spotZoom { width: 108px; height: auto; padding: 0; accent-color: var(--accent); vertical-align: middle; }
 #spotZoomVal { min-width: 34px; display: inline-block; text-align: right; }
+
+/* ---------- 可读性：整体放大 UI 文字 ---------- */
+.side-title { font-size: var(--fs-lg); }
+.side-sub { font-size: var(--fs-xs); }
+.fieldbar, .wlbar, .spot-ctrl, .panel-head { font-size: var(--fs-sm); }
+.ldm { font-size: var(--fs-sm); }
+.ldm input { font-size: var(--fs-sm); }
+.ldm-toolbar button, .fieldbar button, .wl-head button, .spot-ctrl button { font-size: var(--fs-sm); }
+.fieldbar input, .fieldbar select, .wl-row input, .spot-ctrl input, .spot-ctrl select { font-size: var(--fs-sm); }
+.panel-head .tab { font-size: 12px; }
+.bfval { font-size: 12px; }
+.wl-note { font-size: 11.5px; }
+.hud { font-size: var(--fs-md); } .hud .title { font-size: 14px; } .hud .fo { font-size: 12px; }
+.vertReadout { font-size: 12px; }
+.toolbar { font-size: var(--fs-sm); }
+.toolbar button, .toolbar .btn-link, .toolbar .seg .vbtn { font-size: var(--fs-sm); }
