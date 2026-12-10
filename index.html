@@ -67,7 +67,7 @@
 <body>
 <div class="wrap">
   <h1>光学镜头模型3d可视化</h1>
-  <div class="sub">浏览器端光学镜头 3D 可视化 · 纯前端零后端 &nbsp;<span class="badge">v2.0</span></div>
+  <div class="sub">浏览器端光学镜头 3D 可视化 · 纯前端零后端 &nbsp;<span class="badge">v3.0</span></div>
   <div class="stats">
     <span id="busuanzi_container_site_uv">访客 <b id="busuanzi_value_site_uv">–</b> 人</span>
     <span class="sep">·</span>
@@ -93,11 +93,21 @@
 
   <div class="ver">
     <div class="ver-head">
-      <span class="ver-tag">v2.0</span>
-      <span class="ver-date">2026-09-14</span>
+      <span class="ver-tag">v3.0</span>
+      <span class="ver-date">2026-12-10</span>
     </div>
 
-    <div class="ver-sec">
+        <div class="ver-sec">
+      <div class="ver-h">3.0 更新内容（相比 2.0）</div>
+      <ul class="ver-list">
+        <li><b>像差对齐友站</b>：纵向球差 LSA（相对像面、补 ρ=0）、场曲 T/S（±δ 对、相对像面）、光扇图（主波长归零）；与 Optiland 逐点对拍。</li>
+        <li><b>离焦 MTF 提速</b>：解析相位 O(N)、OPD/参考缓存、Worker 并行（视场×波长）、粗扫+峰值细化、并行核心数可选。</li>
+        <li><b>公差分析 MVP</b>：旋转对称 厚度/半径扰动 + 蒙特卡洛 RMS + 灵敏度 + 良率/直方（“公差”标签页 + Worker）。</li>
+        <li><b>视觉与交互</b>：设计 token、强调色收敛、控件统一、图表系列色/悬停读数、“计算中”骨架；点列图相对缩放滑块。</li>
+        <li><b>回归护栏</b>：npm run bench（snapshot + Optiland 对拍 + 指纹）；修复导入器波长去重误删主波长（Cooke 550 恢复）。</li>
+      </ul>
+    </div>
+<div class="ver-sec">
       <div class="ver-h">v2.0 更新与修正（相对 v1.0）</div>
       <ul class="ver-list">
         <li><b>MTF 离焦曲线</b>：新增 through-focus（离焦–MTF）曲线，支持<b>复色</b>与 <b>µm/mm</b> 单位切换。</li>
@@ -130,11 +140,11 @@
 
     <div class="ver-sec">
       <div class="ver-h">未来更新计划</div>
-      <ul class="ver-list plan">
-        <li>像差三图（球差 / 场曲像散 / 畸变）、Ray Fan、最佳对焦。</li>
-        <li>6-DOF 偏心 / 倾斜：镜片轴向 + 偏心(X/Y) + 倾斜可调，真实参与光线追迹（最高风险项）。</li>
-        <li>双镜头对比页、关于页。</li>
-        <li>运行性能优化与帮助文档。</li>
+            <ul class="ver-list plan">
+        <li>6-DOF 偏心 / 倾斜：面局部坐标架 + 偏心(X/Y)/倾斜真实参与追迹，3D 六自由度调节（灰度 0.1mm/0.1° → 加大 → Zemax 坐标断点对拍）。</li>
+        <li>公差扩展：偏心/倾斜、折射率(nd)、多波长加权判据；试验分块多 Worker 加速。</li>
+        <li>双镜头对比页 / 关于页；性能优化。</li>
+        <li>优化（DLS 局部优化，可选）；Electron 桌面安装包 + 文档。</li>
       </ul>
     </div>
   </div>
