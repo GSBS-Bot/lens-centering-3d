@@ -1232,7 +1232,15 @@ function _getRef(s0, fno, lamPri, dz) {
   return arr;
 }
 
-async function updateMtfFocus() {
+// debounce（input+change 重复触发） + 串行化（共用 Worker 池不能被并发饿死）
+let _focusChain = Promise.resolve();
+let _focusDebounce = 0;
+function _serializeFocus(run) { const p = _focusChain.then(run, run); _focusChain = p.then(() => {}, () => {}); return p; }
+function updateMtfFocus() {
+  clearTimeout(_focusDebounce);
+  _focusDebounce = setTimeout(() => { _updateMtfFocusNow().catch(() => {}); }, 60);
+}
+async function _updateMtfFocusNow() {
   const gen = ++_mtfGen;
   if (mtfNuLabel) mtfNuLabel.textContent = '评估频率';
   const mode = fmodeEl?.value || 'angle';
@@ -1260,11 +1268,10 @@ async function updateMtfFocus() {
 
   let sets = null;
   if (_focusPoolOK()) {
+    const init = { sysJSON: sys.toJSON(), surfaceList, sysHash: _hashStr(sig), mode, nGrid: 64, wavelengths: wlsJob, nu: nuEval, dz, fno };
+    const jobs = fields.map((fv, fi) => ({ field: +fv, vigCoef: vigs ? vigs[fi] : null }));
     try {
-      sets = await _runFocusWorkers(
-        { sysJSON: sys.toJSON(), surfaceList, sysHash: _hashStr(sig), mode, nGrid: 64, wavelengths: wlsJob, nu: nuEval, dz, fno },
-        fields.map((fv, fi) => ({ field: +fv, vigCoef: vigs ? vigs[fi] : null }))
-      );
+      sets = await _serializeFocus(() => (gen === _mtfGen) ? _runFocusWorkers(init, jobs) : Promise.resolve(null));
     } catch (e) { sets = null; }
     if (gen !== _mtfGen) return;                        // 已被更新的请求取代，丢弃
   }
