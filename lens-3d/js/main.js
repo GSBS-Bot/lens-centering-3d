@@ -5,7 +5,7 @@ import { System, demoSingleElement, DEMO_LENSES, ELEMENTS } from './model.js?v=0
 import { buildSystemGroup, buildSurfaceMarker, renderLayoutSVG, layoutBadge, setTheme3D } from './geom.js?v=1.1.8';
 import { LDM } from './ldm.js?v=0.8.4';
 import { importFile, importFriendJson, exportZmx } from './import.js?v=1.5.29';
-import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus, toleranceAnalysis } from './trace.js?v=1.5.30';
+import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus, toleranceAnalysis, summarize } from './trace.js?v=1.5.31';
 import { geometricOTFComplex, diffractionLimit, sampleOtfComplex, otfFromPupil, otfFromOpd, throughFocusFromPupil, throughFocusMultiColor, throughFocusMTF, defocusWaves } from './mtf.js?v=1.5.19';
 
 const STATUS = document.querySelector('.status');
@@ -61,6 +61,7 @@ const tolTrials = document.getElementById('tolTrials');
 const tolThr = document.getElementById('tolThr');
 const tolRunBtn = document.getElementById('tolRunBtn');
 const tolStatus = document.getElementById('tolStatus');
+const tolNdSigma = document.getElementById('tolNdSigma');
 const aberView = document.getElementById('aberView');
 const aberMain = document.getElementById('aberMain');
 const aberType = document.getElementById('aberType');
@@ -542,13 +543,40 @@ function setPanelTab(which) {
   else if (isTol) updateTol();
 }
 // ======================= 公差（P4 UI）=======================
-let _tolWorker = null, _tolReqId = 0, _tolGen = 0, _tolLast = null;
-function _tolWorkerOK() { return typeof Worker !== 'undefined'; }
-function _getTolWorker() {
-  if (_tolWorker) return _tolWorker;
-  try { _tolWorker = new Worker(new URL('./tol-worker.js?v=1.5.30', import.meta.url), { type: 'module' }); }
-  catch (e) { _tolWorker = null; }
-  return _tolWorker;
+let _tolPool = null, _tolPoolReq = 0, _tolGen = 0, _tolLast = null;
+function _tolPoolOK() { return typeof Worker !== 'undefined'; }
+function _ensureTolPool(n) {
+  try {
+    if (!_tolPool) _tolPool = [];
+    const url = new URL('./tol-worker.js?v=1.5.31', import.meta.url);
+    while (_tolPool.length < n) _tolPool.push({ w: new Worker(url, { type: 'module' }), busy: false });
+  } catch (e) { if (!_tolPool) _tolPool = []; }
+  return _tolPool;
+}
+function _runTolPool(n, common, jobs) {
+  const pool = _ensureTolPool(n);
+  if (!pool || !pool.length) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const results = new Array(jobs.length);
+    let next = 0, done = 0;
+    const timer = setTimeout(() => { try { for (const p of pool) p.busy = false; } catch (e) {} resolve(null); }, 60000);
+    const pump = () => {
+      for (let pi = 0; pi < n && pi < pool.length; pi++) {
+        const p = pool[pi]; if (p.busy) continue;
+        if (next >= jobs.length) break;
+        const idx = next++, job = jobs[idx], id = ++_tolPoolReq; p.busy = true;
+        const onMsg = (ev) => {
+          if (!ev.data || ev.data.id !== id) return;
+          p.w.removeEventListener('message', onMsg); p.busy = false;
+          results[idx] = ev.data; done++;
+          if (done === jobs.length) { clearTimeout(timer); resolve(results); } else pump();
+        };
+        p.w.addEventListener('message', onMsg);
+        p.w.postMessage({ id, ...common, ...job });
+      }
+    };
+    pump();
+  });
 }
 function _renderTolLoading() {
   if (!tolMain) return;
@@ -569,11 +597,13 @@ function populateTolSelects() {
   }
   if (tolWavelength) {
     const wl = activeLambdas().lambdas; const cur = tolWavelength.value;
-    tolWavelength.innerHTML = '<option value="primary">主波长</option>' + wl.map(w => `<option value="${w.nm}">${Math.round(w.nm)}nm</option>`).join('');
+    tolWavelength.innerHTML = '<option value="all">全部(复色)</option><option value="primary">主波长</option>' + wl.map(w => `<option value="${w.nm}">${Math.round(w.nm)}nm</option>`).join('');
     tolWavelength.value = (cur && tolWavelength.querySelector(`option[value="${cur}"]`)) ? cur : 'primary';
   }
 }
-function _tolSync(cfg, fields) { try { return toleranceAnalysis(sys, fields, cfg); } catch (e) { return null; } }
+function _tolSync(cfg, fields, trials) {
+  try { return toleranceAnalysis(sys, fields, Object.assign({}, cfg, { trials })); } catch (e) { return null; }
+}
 function updateTol() {
   if (!tolMain) return;
   const gen = ++_tolGen;
@@ -583,36 +613,51 @@ function updateTol() {
   const fields = fsel === 'all' ? baseList : [+fsel];
   const wlAll = activeLambdas().lambdas; const pri = wlAll[activeLambdas().primary] || wlAll[0];
   const wsel = tolWavelength?.value || 'primary';
-  const w = (wsel === 'primary') ? pri : (wlAll.find(x => String(x.nm) === wsel) || pri);
-  const lambdaUm = (w.nm || 587.56) / 1000;
+  let lambdas;
+  if (wsel === 'all') lambdas = wlAll.map(w => ({ nm: w.nm, weight: w.weight ?? 1 }));
+  else if (wsel === 'primary') lambdas = [{ nm: pri.nm || 587.56, weight: 1 }];
+  else { const w = wlAll.find(x => String(x.nm) === wsel) || pri; lambdas = [{ nm: w.nm, weight: 1 }]; }
   const thiSigma = (parseFloat(tolThiSigma?.value) || 0) / 1000;
   const rdySigma = (parseFloat(tolRdySigma?.value) || 0) / 1000;
-  const trials = Math.max(20, Math.min(20000, parseInt(tolTrials?.value, 10) || 500));
+  const ndSigma = (parseFloat(tolNdSigma?.value) || 0) / 100;
+  const totalTrials = Math.max(20, Math.min(20000, parseInt(tolTrials?.value, 10) || 500));
   const thrIn = parseFloat(tolThr?.value);
-  const cfg = { mode, lambdaUm, nGrid: 11, trials, seed: 12345, thiSigma, rdySigma, vigCoefs: vigForFields(fields) };
+  const cfg = { mode, nGrid: 11, lambdas, thiSigma, rdySigma, ndSigma, includeNd: ndSigma > 0, vigCoefs: vigForFields(fields) };
   if (isFinite(thrIn) && thrIn > 0) cfg.thresholdUm = thrIn;
   _renderTolLoading();
   if (tolStatus) tolStatus.textContent = '计算中…';
-  const done = (res) => {
+  const finish = (res) => {
     if (gen !== _tolGen) return;
     if (tolStatus) tolStatus.textContent = res ? '' : '计算失败';
     if (res) _tolLast = res;
     renderTolSVG(tolMain, res);
   };
-  const worker = _tolWorkerOK() ? _getTolWorker() : null;
-  if (worker) {
-    const id = ++_tolReqId;
-    const onMsg = (ev) => {
-      if (!ev.data || ev.data.id !== id) return;
-      worker.removeEventListener('message', onMsg);
-      if (ev.data.ok) done(ev.data.res); else done(_tolSync(cfg, fields));
-    };
-    worker.addEventListener('message', onMsg);
-    try { worker.postMessage({ id, sysJSON: sys.toJSON(), fields, cfg }); }
-    catch (e) { worker.removeEventListener('message', onMsg); done(_tolSync(cfg, fields)); }
-  } else { done(_tolSync(cfg, fields)); }
-}
-function renderTolSVG(el, res) {
+  if (!_tolPoolOK()) { finish(_tolSync(cfg, fields, totalTrials)); return; }
+  (async () => {
+    try {
+      const resA = await _runTolPool(1, { sysJSON: sys.toJSON() }, [{ kind: 'analyze', fields, cfg }]);
+      if (gen !== _tolGen) return;
+      const A = resA && resA[0];
+      if (!A || !A.ok) { finish(_tolSync(cfg, fields, totalTrials)); return; }
+      const thr = (cfg.thresholdUm != null) ? cfg.thresholdUm : A.thresholdUm;
+      const nCpu = (navigator.hardwareConcurrency || 4);
+      const chunks = Math.max(1, Math.min(Math.max(1, nCpu - 1), 8, totalTrials));
+      const per = Math.ceil(totalTrials / chunks);
+      const jobs = [];
+      for (let ci = 0, left = totalTrials; ci < chunks && left > 0; ci++) {
+        const tt = Math.min(per, left); left -= tt;
+        jobs.push({ kind: 'chunk', fields, params: A.params, cfg: Object.assign({}, cfg, { thresholdUm: thr, trials: tt, seed: (12345 + ci * 7919) >>> 0 }) });
+      }
+      const resC = await _runTolPool(Math.min(chunks, 8), { sysJSON: sys.toJSON() }, jobs);
+      if (gen !== _tolGen) return;
+      if (!resC) { finish(_tolSync(cfg, fields, totalTrials)); return; }
+      let values = [];
+      for (const r of resC) { if (r && r.ok && r.values) values = values.concat(r.values); }
+      const mc = summarize(values, thr, 20);
+      finish({ fields, params: A.params, nominalUm: A.nominalUm, thresholdUm: thr, sensitivity: A.sensitivity, monteCarlo: Object.assign({ trials: totalTrials, seed: 12345, values }, mc) });
+    } catch (e) { if (gen === _tolGen) finish(_tolSync(cfg, fields, totalTrials)); }
+  })();
+}function renderTolSVG(el, res) {
   if (!el) return;
   const W = 1000, H = 520; el.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const g = [];
