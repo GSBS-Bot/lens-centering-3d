@@ -5,7 +5,7 @@ import { System, demoSingleElement, DEMO_LENSES, ELEMENTS } from './model.js?v=0
 import { buildSystemGroup, buildSurfaceMarker, renderLayoutSVG, layoutBadge, setTheme3D } from './geom.js?v=1.1.8';
 import { LDM } from './ldm.js?v=0.8.4';
 import { importFile, importFriendJson, exportZmx } from './import.js?v=1.4.3';
-import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus } from './trace.js?v=1.5.12';
+import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus } from './trace.js?v=1.5.17';
 import { geometricOTFComplex, diffractionLimit, sampleOtfComplex, otfFromPupil, otfFromOpd, throughFocusFromPupil, throughFocusMultiColor, throughFocusMTF, defocusWaves } from './mtf.js?v=1.4.4';
 
 const STATUS = document.querySelector('.status');
@@ -850,8 +850,10 @@ function renderAberLsaSVG(el, res, primaryNm) {
   let lmax = 0;
   for (const w of perWl) for (const q of w.pts) if (q.lsa != null) lmax = Math.max(lmax, Math.abs(q.lsa));
   const zParax = res.zParax || 0;
+  const zImg = res.zImage || 0;
+  const zP = zParax - zImg;   // 近轴焦点相对像面(0=像面)；友站以像面为零点
   const imgRel = 0 - zParax;                    // 像面相对近轴焦面
-  lmax = Math.max(lmax, Math.abs(imgRel), 1e-4);
+  lmax = Math.max(lmax, Math.abs(zP), 1e-4);
   const lm = lmax * 1.15;
   const xs = v => lx0 + lw / 2 + (v / lm) * (lw / 2);
   const yp = p => mt + ph / 2 - p * ph / 2;
@@ -868,16 +870,16 @@ function renderAberLsaSVG(el, res, primaryNm) {
   g.push(`<text transform="translate(${lx0 - 52} ${mt + ph / 2}) rotate(-90)" text-anchor="middle" fill="#9caab4" font-size="10" font-family="${mono}">归一化瞳高</text>`);
   g.push(`<rect x="${lx0}" y="${mt}" width="${lw}" height="${ph}" fill="none" stroke="#4F7D89" stroke-width="1"/>`);
   g.push(`<text x="${lx0 + lw / 2}" y="${mt - 8}" text-anchor="middle" fill="#E6EDF1" font-size="11.5" font-family="${mono}">焦移 (mm)</text>`);
-  g.push(`<text x="${lx0 + lw / 2}" y="${mt + ph + 34}" text-anchor="middle" fill="#9caab4" font-size="11" font-family="${mono}">毫米（0 = 近轴焦面，负 = 靠向镜头）</text>`);
-  // 像面位置（相对近轴焦面）
-  if (Math.abs(imgRel) > 1e-6) {
-    const xi = xs(imgRel);
+  g.push(`<text x="${lx0 + lw / 2}" y="${mt + ph + 34}" text-anchor="middle" fill="#9caab4" font-size="11" font-family="${mono}">毫米（0 = 像面，负 = 靠向镜头）</text>`);
+  // 近轴焦点位置（相对像面；像面本身在 x=0）
+  if (Math.abs(zP) > 1e-6) {
+    const xi = xs(zP);
     g.push(`<line x1="${xi.toFixed(1)}" y1="${mt}" x2="${xi.toFixed(1)}" y2="${mt + ph}" stroke="#ffb300" stroke-width="1.2" stroke-dasharray="5 3" opacity=".9"/>`);
-    g.push(`<text x="${(xi + 4).toFixed(1)}" y="${mt + 12}" fill="#ffb300" font-size="10" font-family="${mono}">像面</text>`);
+    g.push(`<text x="${(xi + 4).toFixed(1)}" y="${mt + 12}" fill="#ffb300" font-size="10" font-family="${mono}">近轴焦点</text>`);
   }
   // 最佳像面（点击「最佳对焦」后出现）
   if (typeof bfShift === 'number' && isFinite(bfShift)) {
-    const xb = xs(bfShift - zParax);
+    const xb = xs(bfShift);
     g.push(`<line x1="${xb.toFixed(1)}" y1="${mt}" x2="${xb.toFixed(1)}" y2="${mt + ph}" stroke="#3ddc97" stroke-width="1.2" stroke-dasharray="3 3" opacity=".9"/>`);
     g.push(`<text x="${(xb + 4).toFixed(1)}" y="${mt + 26}" fill="#3ddc97" font-size="10" font-family="${mono}">最佳</text>`);
   }
@@ -902,7 +904,7 @@ function renderAberLsaSVG(el, res, primaryNm) {
   txt(rbx + 14, rby + 28, '纵向球差', '#E6EDF1');
   txt(rbx + 14, rby + 58, `边缘球差 = ${eP == null ? '—' : sg(eP)} 毫米`);
   txt(rbx + 14, rby + 82, `最大球差 = ±${amax.toFixed(4)} 毫米`);
-  txt(rbx + 14, rby + 106, `近轴焦点至像面 = ${sg(imgRel)} 毫米`);
+  txt(rbx + 14, rby + 106, `近轴焦点至像面 = ${sg(zP)} 毫米`);
   txt(rbx + 14, rby + 130, `波长 = ${lastW.nm.toFixed(1)} nm`);
   if (typeof bfShift === 'number' && isFinite(bfShift)) {
     txt(rbx + 14, rby + 154, `最佳像面 = ${bfShift >= 0 ? '+' : '−'}${Math.abs(bfShift * 1000).toFixed(2)} µm`, '#3ddc97');

@@ -113,8 +113,9 @@ export function fieldAberrations(sys, surfaceList, cfg = {}) {
 }
 
 // ---- 纵向球差(LSA)：轴上视场，逐波长沿子午方向扫描入瞳高度 ----
-// 每条光线与光轴的交点 z 相对近轴焦点(z = 末面顶点 + BFL)的偏移即 LSA(mm)。
-// Zemax「纵向球差」口径：纵轴=归一化瞳高(-1..+1)，横轴=焦移 mm，0 = 近轴焦面。
+// 对齐友站(lens-bench)口径：每条光线与光轴的交点 z 减去【像面 z】即 LSA(mm)，
+// 因此近轴端不归零——该偏移 = 近轴焦点相对像面(含离焦与轴向色差)。
+// 纵轴=归一化瞳高(-1..+1)，横轴=焦移 mm，0 = 像面；近轴焦点位置见 zParax。
 export function longitudinalAberration(sys, surfaceList, cfg = {}) {
   const lambdas = (cfg.lambdas && cfg.lambdas.length) ? cfg.lambdas
     : [{ nm: (cfg.lambdaUm ?? LAM_D) * 1000, color: '#ffb300' }];
@@ -122,6 +123,7 @@ export function longitudinalAberration(sys, surfaceList, cfg = {}) {
   const S = opticalSurfaces(sys, surfaceList);
   if (!S.length) return { zParax: 0, zImage: 0, perWl: [] };
   const zLast = S[S.length - 1].z;
+  const zImg = (typeof cfg.zImage === 'number') ? cfg.zImage : 0;   // 追迹坐标里像面在 z=0；友站以像面为零点
   const perWl = lambdas.map((wl) => {
     const L = wl.nm / 1000;
     const fo = firstOrder(sys, surfaceList, L);
@@ -144,17 +146,21 @@ export function longitudinalAberration(sys, surfaceList, cfg = {}) {
       } else {
         P0 = [0, param + p * epd / 2, zStart]; D0 = [0, Math.sin(ang), Math.cos(ang)];
       }
-      const tr = traceRay3(sys, surfaceList, P0, D0, L, true);
       let lsa = null;
-      if (tr.ok && tr.lastHit && tr.dir && Math.abs(tr.dir[1]) > 1e-12) {
-        const zc = tr.lastHit[2] - tr.lastHit[1] * tr.dir[2] / tr.dir[1];
-        if (isFinite(zc)) lsa = zc - zParax;
+      if (Math.abs(p) < 1e-9) {
+        lsa = zParax - zImg;            // 轴上：近轴焦点(相对像面)，补 ρ=0 端点(友站同法)
+      } else {
+        const tr = traceRay3(sys, surfaceList, P0, D0, L, true);
+        if (tr.ok && tr.lastHit && tr.dir && Math.abs(tr.dir[1]) > 1e-12) {
+          const zc = tr.lastHit[2] - tr.lastHit[1] * tr.dir[2] / tr.dir[1];
+          if (isFinite(zc)) lsa = zc - zImg;   // 友站口径：相对像面
+        }
       }
       pts.push({ p, h: p * epd / 2, lsa });
     }
     return { nm: wl.nm, color: wl.color, ok: pts.some(q => q.lsa != null), zParax, pts };
   });
-  return { zParax: perWl[0] ? perWl[0].zParax : 0, zImage: 0, perWl };
+  return { zParax: perWl[0] ? perWl[0].zParax : 0, zImage: zImg, perWl };
 }
 
 // ---- 最佳对焦：使所选视场/波长的 RMS 点列半径最小的像面平移量 ----
