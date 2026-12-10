@@ -1,0 +1,13 @@
+{
+  "name": "lens-centering-3d",
+  "private": true,
+  "description": "开发用脚本（bench 回归/对拍）。站点本身纯静态、无需构建；本文件不参与页面部署。",
+  "scripts": {
+    "bench": "node bench/run.mjs",
+    "bench:js": "node bench/run.mjs --no-optiland",
+    "bench:snapshot": "node bench/prep.mjs && node bench/snapshot.mjs",
+    "bench:optiland": "python bench/optiland_ref.py",
+    "bench:compare": "node bench/compare.mjs",
+    "bench:regress": "node bench/prep.mjs && node bench/regress.mjs bench/.tmp/regress.json"
+  }
+}

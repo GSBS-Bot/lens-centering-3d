@@ -8,6 +8,7 @@ const jsDir = path.join(__dirname, 'golden');
 const opDir = path.join(__dirname, 'golden_optiland');
 
 const names = fs.readdirSync(jsDir).filter(f => f.endsWith('.json')).map(f => f.replace(/\.json$/, ''));
+console.log("注: 畸变列 Optiland 的失真定义可能与 Zemax/本项目不同；若不一致以 Zemax 对拍为准。T/S 场曲已与 Optiland 对齐(相对像面)。");
 const f3 = v => (v == null || !isFinite(v)) ? '  —  ' : (v >= 0 ? ' ' : '') + v.toFixed(3);
 
 for (const name of names) {

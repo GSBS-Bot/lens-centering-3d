@@ -110,3 +110,12 @@ lenses/                       迁移的友站镜头 JSON
 - 光学计算的正确性依赖与 Zemax / 参考站的逐点比对；欢迎通过 [Issues](https://github.com/GSBS-Bot/lens-centering-3d/issues) 或留言板反馈。
 
 **交流与反馈**：https://github.com/GSBS-Bot/lens-centering-3d/issues
+
+## 回归与对拍（开发用）
+纯静态站点无需构建；以下仅用于本地数值回归/与 Optiland 对拍（Python 需装 optiland）：
+```bash
+npm run bench        # prep + snapshot(JS基线) + optiland(可选) + compare + 指纹
+npm run bench:js     # 跳过 Optiland：只刷新 JS 基线
+```
+- `bench/golden/`：本项目 JS 基准（黄金镜头集，改算法后重跑刷新）；`bench/golden_optiland/`：Optiland 参考。
+- 对比口径：点列 RMS、场曲 T/S（相对像面）、畸变、MTF@30。畸变列若与 Optiland 不一致，以 Zemax 对拍为准（定义差异）。

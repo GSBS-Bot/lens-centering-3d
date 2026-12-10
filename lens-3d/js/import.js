@@ -119,17 +119,26 @@ export function parseZmx(text) {
     }
   }
 
-  // 波长去重（整组删重复）：同一 nm 出现多次（如大量重复的 550nm）是 Zemax 无效项，全部删除；
-  // 只保留「恰好出现一次」的真实设计波长。这样 436/486/546/587.6/656.3 各保留一次，550nm 完全移除。
+  // 波长去重：同一 nm 只保留首次出现（多余重复条目丢弃），并按"原主波长 nm"重新定位主波长。
+  // 旧逻辑把"出现多次的 nm"整组删除，会误删真正的主波长（如 Cooke 的 550nm）。
   if (wavmList.length) {
-    const cnt = {};
-    for (const w of wavmList) { const key = Math.round(w.nm * 100) / 100; cnt[key] = (cnt[key] || 0) + 1; }
-    sys.wavelengths = wavmList
-      .filter(w => cnt[Math.round(w.nm * 100) / 100] === 1)
-      .map((w, i) => ({ nm: w.nm, weight: w.weight, color: '' }));
-  }
-
-  // 过滤空槽位（面编号跳跃时产生）
+    const seen = new Set();
+    const dedup = [];
+    for (const w of wavmList) {
+      const key = Math.round(w.nm * 100) / 100;
+      if (seen.has(key)) continue;
+      seen.add(key); dedup.push(w);
+    }
+    let primaryNm = null;
+    if (Number.isInteger(sys.primary) && sys.primary >= 0 && sys.primary < wavmList.length) {
+      primaryNm = Math.round(wavmList[sys.primary].nm * 100) / 100;
+    }
+    sys.wavelengths = dedup.map(w => ({ nm: w.nm, weight: w.weight, color: '' }));
+    if (primaryNm != null) {
+      const pi = dedup.findIndex(w => Math.round(w.nm * 100) / 100 === primaryNm);
+      if (pi >= 0) sys.primary = pi;
+    }
+  }  // 过滤空槽位（面编号跳跃时产生）
   const kept = surfaces.filter(s => s != null);
   if (!kept.length) return null;
   // 物面当作首面（若无）
