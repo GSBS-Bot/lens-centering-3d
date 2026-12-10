@@ -5,7 +5,7 @@ import { System, demoSingleElement, DEMO_LENSES, ELEMENTS } from './model.js?v=0
 import { buildSystemGroup, buildSurfaceMarker, renderLayoutSVG, layoutBadge, setTheme3D } from './geom.js?v=1.1.8';
 import { LDM } from './ldm.js?v=0.8.4';
 import { importFile, importFriendJson, exportZmx } from './import.js?v=1.5.29';
-import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus, toleranceAnalysis, summarize } from './trace.js?v=1.5.31';
+import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus, toleranceAnalysis, summarize } from './trace.js?v=1.5.35';
 import { geometricOTFComplex, diffractionLimit, sampleOtfComplex, otfFromPupil, otfFromOpd, throughFocusFromPupil, throughFocusMultiColor, throughFocusMTF, defocusWaves } from './mtf.js?v=1.5.19';
 
 const STATUS = document.querySelector('.status');
@@ -548,7 +548,7 @@ function _tolPoolOK() { return typeof Worker !== 'undefined'; }
 function _ensureTolPool(n) {
   try {
     if (!_tolPool) _tolPool = [];
-    const url = new URL('./tol-worker.js?v=1.5.31', import.meta.url);
+    const url = new URL('./tol-worker.js?v=1.5.35', import.meta.url);
     while (_tolPool.length < n) _tolPool.push({ w: new Worker(url, { type: 'module' }), busy: false });
   } catch (e) { if (!_tolPool) _tolPool = []; }
   return _tolPool;
@@ -702,7 +702,7 @@ function updateTol() {
   const y = 400;
   g.push(`<text x="20" y="${y}" fill="#C8D6E1" font-size="12" font-family="${mono}">名义 RMS=${fmt(res.nominalUm)}μm   阈值=${fmt(res.thresholdUm)}μm   良率=${mc.yieldPct == null ? '—' : mc.yieldPct.toFixed(1) + '%'}   均值=${fmt(mc.meanUm)}μm  σ=${fmt(mc.stdUm)}μm</text>`);
   g.push(`<text x="20" y="${y + 22}" fill="#AEBECB" font-size="11.5" font-family="${mono}">分位 P5/P50/P95 = ${fmt(mc.p5Um)} / ${fmt(mc.p50Um)} / ${fmt(mc.p95Um)} μm   最好=${fmt(mc.bestUm)}  最差=${fmt(mc.worstUm)}  失败追迹=${mc.nFailTrace}   参数数=${res.params.length}</text>`);
-  g.push(`<text x="20" y="${y + 44}" fill="#AEBECB" font-size="11" font-family="${mono}">注：旋转对称·厚度/半径扰动·单波长；后续扩展偏心/倾斜/折射率。</text>`);
+  g.push(`<text x="20" y="${y + 44}" fill="#AEBECB" font-size="11" font-family="${mono}">注：旋转对称·厚度/半径/nd 扰动·多波长加权；未含对焦补偿（扰动后未重对焦/最佳像面）——后续改善；偏心/倾斜待扩展。</text>`);
   el.innerHTML = g.join('');
 }function populateSpotSelects() {
   if (spotField) {

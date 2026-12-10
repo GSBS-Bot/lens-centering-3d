@@ -3,6 +3,7 @@
 // 判据：点列 RMS（多波长加权 → 逐视场 → 视场均方根），单位 mm。
 // 提供：名义值、灵敏度(±1σ)、蒙特卡洛(直方/良率/分位/摘要)，并暴露 chunk 所需函数。
 // 纯计算、无 DOM，可在 Worker/Node 直接跑。
+// 注意(待改善)：当前未含【对焦补偿】——每次扰动后不重新对焦/不取最佳像面；后续应加 QuickFocus/最佳像面补偿。
 import { System } from '../model.js?v=0.8.4';
 import { traceSpot } from './spot.js?v=1.5.16';
 import { indexOf } from '../core/glass.js?v=1.5.16';
