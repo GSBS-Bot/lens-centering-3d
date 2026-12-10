@@ -317,3 +317,28 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible, .theme-dot
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation-duration: .001ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* ---------- ② 分区与控件统一 ---------- */
+/* 分区线更轻（减少硬边框堆叠） */
+.topbar, .fieldbar, .wlbar, .panel-head { border-bottom-color: var(--line-soft); }
+/* 标题/标签字距与字号 token 化 */
+.side-title { font-size: var(--fs-lg); letter-spacing: .02em; }
+.side-sub { font-size: var(--fs-xs); letter-spacing: .01em; }
+.fieldbar, .wlbar { font-size: var(--fs-sm); }
+/* 控件统一：高 28、圆角 --r-md、内边距一致（表格内输入除外，避免撑高行） */
+#side select, .fieldbar select, .fieldbar input[type="text"], .fieldbar input[type="number"],
+.wl-row input, .spot-ctrl select, .spot-ctrl input[type="text"], .spot-ctrl input[type="number"] {
+  height: 28px; padding: 0 9px; border-radius: var(--r-md);
+}
+#side button:not(.theme-dot), .fieldbar button, .wl-head button, .ldm-toolbar button, .spot-ctrl button {
+  height: 28px; padding: 0 12px; border-radius: var(--r-md);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+}
+/* hover 统一中性底，强调色留给激活/焦点 */
+.fieldbar button:hover, .wl-head button:hover, .ldm-toolbar button:hover, .spot-ctrl button:hover:not(:disabled) { background: var(--hover); }
+/* 图表可交互提示光标 */
+#illumMain, #aberMain { cursor: crosshair; }
+
+/* ---------- ④ 计算中骨架（异步离焦 MTF）---------- */
+.calc-spin { transform-box: fill-box; transform-origin: center; animation: calcspin .9s linear infinite; }
+@keyframes calcspin { to { transform: rotate(360deg); } }

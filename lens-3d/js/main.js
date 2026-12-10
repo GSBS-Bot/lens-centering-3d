@@ -285,7 +285,7 @@ function renderLayout2D() {
 }
 
 // ---- M2a：视场光线（瞄准到光阑）+ 一阶量 + 入瞳 ----
-const FIELDCOLS = [0xffd633, 0xff8a3c, 0xff5a5a, 0xe06bff, 0x5aa7ff, 0x59e0c0, 0xd0e84a];
+const FIELDCOLS = [0x4cc2ff, 0xffb021, 0x3ddc97, 0xb388ff, 0xff7a9c, 0x9ad0ff, 0xe6d36b];
 let lastTrace = { fields: [], fo: null, EP: null, vig: null, primaryNm: null };
 let primaryNm = null;
 let waveState = [];
@@ -695,6 +695,7 @@ function updateAber() {
   }
 }
 function renderAberFanSVG(el, fans, wlList, mode, primaryNm) {
+  clearHover(el);
   const pad = 10, headerH = 30, cellW = 250, plotSize = 168, titleH = 22, gap = 14;
   const cols = Math.max(1, fans.length);
   const W = pad * 2 + cols * cellW + (cols - 1) * gap;
@@ -749,6 +750,7 @@ function renderAberFanSVG(el, fans, wlList, mode, primaryNm) {
   el.innerHTML = legible(g.join(''), el, W);
 }
 function renderAberFdSVG(el, res, mode, primaryNm) {
+  clearHover(el);
   const W = 1000, H = 500;
   const mt = 56, ph = 280;
   const lx0 = 76, lw = 380, rx0 = 566, rw = 380;
@@ -920,6 +922,7 @@ function renderAberLsaSVG(el, res, primaryNm) {
   }
   el.setAttribute('viewBox', `0 0 ${W} ${H}`);
   el.innerHTML = legible(g.join(''), el, W);
+  try { if (lastW && lastW.pts) attachNearestHover(el, lastW.pts.filter(q => q.lsa != null).map(q => ({ x: xs(q.lsa), y: yp(q.p), label: 'ρ ' + q.p.toFixed(2) + ': ' + q.lsa.toFixed(4) + ' mm' })), lastW.color || accentColor()); } catch (e) {}
 }
 
 
@@ -949,6 +952,56 @@ function updateIllum() {
   const w = (wsel === 'primary') ? pri : (wlAll.find(x => String(x.nm) === wsel) || pri);
   const res = traceIllumination(sys, surfaceList, { mode, fields, nGrid, lambdaUm: (w.nm || 587.56) / 1000, vigCoefs: vigForFields(fields) });
   renderIllumSVG(illumMain, res, baseList, mode, w.nm || 587.56);
+}
+// ---- 图表悬停读数（tooltip）：最近点 ----
+function accentColor() { try { return (getComputedStyle(document.documentElement).getPropertyValue('--accent') || '#4cc2ff').trim(); } catch (e) { return '#4cc2ff'; } }
+function clearHover(el) { if (!el) return; el.onmousemove = null; el.onmouseleave = null; try { const h = el.querySelector && el.querySelector(".hover-layer"); if (h) h.remove(); } catch (e) {} }
+function attachNearestHover(el, pts, color) {
+  if (!el) return;
+  try {
+    const NS = 'http://www.w3.org/2000/svg';
+    const old = el.querySelector('.hover-layer'); if (old) old.remove();
+    const layer = document.createElementNS(NS, 'g'); layer.setAttribute('class', 'hover-layer'); layer.style.display = 'none'; layer.style.pointerEvents = 'none';
+    const dot = document.createElementNS(NS, 'circle'); dot.setAttribute('r', '3.6'); dot.setAttribute('fill', color || '#fff'); dot.setAttribute('stroke', '#000'); dot.setAttribute('stroke-width', '0.8');
+    const box = document.createElementNS(NS, 'rect'); box.setAttribute('rx', '4'); box.setAttribute('fill', 'rgba(10,15,20,.92)'); box.setAttribute('stroke', color || '#fff'); box.setAttribute('stroke-width', '0.8');
+    const tx = document.createElementNS(NS, 'text'); tx.setAttribute('fill', '#fff'); tx.setAttribute('font-size', '10.5'); tx.setAttribute('font-family', 'ui-monospace,monospace');
+    layer.appendChild(box); layer.appendChild(dot); layer.appendChild(tx); el.appendChild(layer);
+    if (!pts || !pts.length) return;
+    el.onmousemove = (ev) => {
+      try {
+        const m = el.getScreenCTM(); if (!m) return;
+        const p = el.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY;
+        const u = p.matrixTransform(m.inverse());
+        let best = null, bd = 1e9;
+        for (const q of pts) { const d = Math.abs(q.x - u.x); if (d < bd) { bd = d; best = q; } }
+        if (!best) return;
+        layer.style.display = '';
+        dot.setAttribute('cx', best.x); dot.setAttribute('cy', best.y);
+        tx.textContent = best.label;
+        const w = best.label.length * 6.05 + 12;
+        box.setAttribute('x', best.x + 9); box.setAttribute('y', best.y - 23); box.setAttribute('width', w); box.setAttribute('height', 16);
+        tx.setAttribute('x', best.x + 15); tx.setAttribute('y', best.y - 11.5);
+      } catch (e) {}
+    };
+    el.onmouseleave = () => { layer.style.display = 'none'; };
+  } catch (e) {}
+}
+// ---- 计算中骨架（离焦 MTF 异步）----
+let _mtfLoadTimer = null;
+function _mtfLoadingDone() { if (_mtfLoadTimer) { clearTimeout(_mtfLoadTimer); _mtfLoadTimer = null; } }
+function _mtfLoadingSoon() {
+  _mtfLoadingDone();
+  _mtfLoadTimer = setTimeout(() => {
+    try {
+      if (!mtfMain) return;
+      const cs = getComputedStyle(document.documentElement);
+      const ac = (cs.getPropertyValue('--accent') || '#4cc2ff').trim();
+      const i2 = (cs.getPropertyValue('--ink2') || '#9CAAB4').trim();
+      mtfMain.setAttribute('viewBox', '0 0 660 380');
+      mtfMain.innerHTML = '<g><circle class="calc-spin" cx="330" cy="172" r="14" fill="none" stroke="' + ac + '" stroke-width="2.5" stroke-dasharray="60 42" stroke-linecap="round"/><text x="330" y="210" text-anchor="middle" font-size="12" font-family="ui-monospace,monospace" fill="' + i2 + '">计算中…</text></g>';
+    } catch (e) {}
+    _mtfLoadTimer = null;
+  }, 140);
 }
 function renderIllumSVG(el, res, designFields, mode, nm) {
   const W = 620, H = 350, ml = 56, mr = 22, mt = 38, mb = 74;
@@ -995,6 +1048,7 @@ function renderIllumSVG(el, res, designFields, mode, nm) {
   g.push(`<text x="${ml}" y="${H - 10}" fill="#C8D6E1" font-size="11.5" font-family="ui-monospace,monospace">设计视场 RI： ${dv}</text>`);
   el.setAttribute('viewBox', `0 0 ${W} ${H}`);
   el.innerHTML = legible(g.join(''), el, W);
+  attachNearestHover(el, items.map(o => ({ x: xs(o.field), y: ys(o.RI), label: (+o.field).toFixed(2) + (mode === 'height' ? 'mm' : '°') + ': ' + (o.RI * 100).toFixed(1) + '%' })), accentColor());
 }
 function nearest(items, f) {
   let best = null, bd = Infinity;
@@ -1087,6 +1141,7 @@ function updateMtf() {
   renderMtfSVG(mtfMain, { nus, sets, nuMax, nuC, nm: nmPri, fno, mode, algo, wlLabel });
 }
 function renderMtfSVG(el, d) {
+  _mtfLoadingDone();
   const W = 660, H = 380, ml = 56, mr = 24, mt = 40, mb = 92;
   const pw = W - ml - mr, ph = H - mt - mb;
   const xs = nu => ml + (d.nuMax > 0 ? nu / d.nuMax : 0) * pw;
@@ -1243,6 +1298,7 @@ function updateMtfFocus() {
 }
 async function _updateMtfFocusNow() {
   const gen = ++_mtfGen;
+  _mtfLoadingSoon();
   { const cc = parseInt(mtfFocusCores ? mtfFocusCores.value : '0', 10); _focusCores = (isFinite(cc) && cc > 0) ? cc : 0; }
   if (mtfNuLabel) mtfNuLabel.textContent = '评估频率';
   const mode = fmodeEl?.value || 'angle';
@@ -1343,6 +1399,7 @@ async function _updateMtfFocusNow() {
   renderMtfFocusSVG(mtfMain, { dz: dzAll, sets, ref, nuEval, nm: pri.nm || 587.56, fno, nuC, mode, unit, toUm, wlLabel });
 }
 function renderMtfFocusSVG(el, d) {
+  _mtfLoadingDone();
   const W = 660, H = 380, ml = 56, mr = 24, mt = 40, mb = 92;
   const pw = W - ml - mr, ph = H - mt - mb;
   const dmax = Math.max(1e-9, ...d.dz.map(Math.abs));
