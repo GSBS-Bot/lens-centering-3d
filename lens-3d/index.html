@@ -12,7 +12,7 @@
     // 版本自检：CDN/浏览器可能缓存 HTML（max-age=600）。拉取 version.txt（禁缓存），
     // 若与内置版本不同则用 appv 参数强制重新加载 HTML，避免看到旧版。
     (function () {
-      var APP = '1.5.23';
+      var APP = '1.5.24';
       try {
         fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })
           .then(function (r) { return r.ok ? r.text() : ''; })
@@ -128,6 +128,7 @@
               <label title="入瞳采样网格密度">网格 <input id="mtfGrid" type="number" value="21" min="7" max="41" step="2"></label>
               <label title="频率曲线的横轴上限 / 离焦曲线的评估频率"><span id="mtfNuLabel">最高频率</span> <input id="mtfNu" type="number" value="45" min="1" max="1000" step="5"> lp/mm</label>
               <label title="用哪个/哪些波长（全部=复色）">波长 <select id="mtfWavelength"><option value="all">全部</option><option value="primary">主波长</option></select></label>
+              <label title="离焦 MTF 并行 Worker 数（自动=按 CPU 核心；可手动限制）">并行 <select id="mtfFocusCores"><option value="0">自动</option></select></label>
             </div>
             <div class="plotWrap"><svg id="mtfMain"></svg></div>
           </div>
@@ -177,6 +178,6 @@
       </section>
     </main>
   </div>
-  <script type="module" src="js/main.js?v=1.5.23"></script>
+  <script type="module" src="js/main.js?v=1.5.24"></script>
 </body>
 </html>

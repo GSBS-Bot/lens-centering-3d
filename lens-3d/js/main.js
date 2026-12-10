@@ -46,6 +46,7 @@ const mtfNuLabel = document.getElementById('mtfNuLabel');
 const mtfFocusRange = document.getElementById('mtfFocusRange');
 const mtfFocusUnit = document.getElementById('mtfFocusUnit');
 const mtfFocusUnitLabel = document.getElementById('mtfFocusUnitLabel');
+const mtfFocusCores = document.getElementById('mtfFocusCores');
 const tabAber = document.getElementById('tabAber');
 const aberView = document.getElementById('aberView');
 const aberMain = document.getElementById('aberMain');
@@ -1144,6 +1145,7 @@ const _USE_WORKERS = true;
 const _FOCUS_VER = '1.5.23';
 let _mtfGen = 0;
 let _focusPool = null;
+let _focusCores = 0;
 let _reqId = 0;
 let _mtfRefKeys = { key: '', arr: null };
 const _pupilCache = new Map();
@@ -1194,7 +1196,8 @@ function _computeSetsSync(opt) {
 // Worker 池执行：按视场派发；15s 超时或异常 -> 返回 null 触发同步回退
 function _runPool(common, jobs) {
   const nCpu = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4;
-  const n = Math.max(1, Math.min(nCpu, jobs.length, 12));      // 加大：按核数（不超过作业数）
+  const base = _focusCores > 0 ? _focusCores : nCpu;   // 界面选择的核心数(0=自动)
+  const n = Math.max(1, Math.min(base, jobs.length, 16));      // 加大：按核数（不超过作业数）
   const pool = _ensurePool(n);
   if (!pool || !pool.length) return Promise.resolve(null);
   return new Promise((resolve) => {
@@ -1202,7 +1205,7 @@ function _runPool(common, jobs) {
     let nextIdx = 0, finished = 0;
     const timer = setTimeout(() => { try { for (const p of pool) p.busy = false; } catch (e) {} resolve(null); }, 20000);
     const pump = () => {
-      for (const p of pool) {
+      for (let pi = 0; pi < n && pi < pool.length; pi++) { const p = pool[pi];
         if (p.busy) continue;
         if (nextIdx >= jobs.length) break;
         const idx = nextIdx++, job = jobs[idx], id = ++_reqId;
@@ -1240,6 +1243,7 @@ function updateMtfFocus() {
 }
 async function _updateMtfFocusNow() {
   const gen = ++_mtfGen;
+  { const cc = parseInt(mtfFocusCores ? mtfFocusCores.value : '0', 10); _focusCores = (isFinite(cc) && cc > 0) ? cc : 0; }
   if (mtfNuLabel) mtfNuLabel.textContent = '评估频率';
   const mode = fmodeEl?.value || 'angle';
   const baseList = parseFields(fvalsEl?.value); if (!baseList.length) baseList.push(0);
@@ -1652,7 +1656,16 @@ for (const el of [spotGrid, spotField, spotWavelength, spotAiry]) {
 }
 const _bindLive = (els, fn) => { for (const el of els) { if (!el) continue; el.addEventListener((el.tagName || '').toLowerCase() === 'select' ? 'change' : 'input', () => fn()); } };
 _bindLive([illumGrid, illumN, illumWavelength], updateIllum);
-_bindLive([mtfAlgo, mtfField, mtfGrid, mtfNu, mtfWavelength, mtfMode, mtfFocusRange], updateMtf);
+_bindLive([mtfAlgo, mtfField, mtfGrid, mtfNu, mtfWavelength, mtfMode, mtfFocusRange, mtfFocusCores], updateMtf);
+(function initFocusCores() {
+  if (!mtfFocusCores) return;
+  const maxc = Math.min(32, Math.max(1, (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 8));
+  const cur = mtfFocusCores.value || '0';
+  let html = '<option value="0">自动</option>';
+  for (let c = 1; c <= maxc; c++) html += '<option value="' + c + '">' + c + '</option>';
+  mtfFocusCores.innerHTML = html;
+  mtfFocusCores.value = (cur && mtfFocusCores.querySelector('option[value="' + cur + '"]')) ? cur : '0';
+})();
 for (const el of [aberType, aberField, aberGrid, aberRange, aberWavelength]) {
   if (el) el.addEventListener('input', () => updateAber());
   if (el) el.addEventListener('change', () => updateAber());
