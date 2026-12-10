@@ -361,3 +361,13 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible, .theme-dot
 .vertReadout { font-size: 12px; }
 .toolbar { font-size: var(--fs-sm); }
 .toolbar button, .toolbar .btn-link, .toolbar .seg .vbtn { font-size: var(--fs-sm); }
+
+/* ---------- 公差控件：数字框加宽、隐藏调节箭头，避免截断 ---------- */
+.spot-ctrl #tolThiSigma, .spot-ctrl #tolRdySigma, .spot-ctrl #tolNdSigma { width: 68px; }
+.spot-ctrl #tolTrials, .spot-ctrl #tolThr { width: 88px; }
+#tolThiSigma, #tolRdySigma, #tolNdSigma, #tolTrials, #tolThr { -moz-appearance: textfield; }
+#tolThiSigma::-webkit-outer-spin-button, #tolThiSigma::-webkit-inner-spin-button,
+#tolRdySigma::-webkit-outer-spin-button, #tolRdySigma::-webkit-inner-spin-button,
+#tolNdSigma::-webkit-outer-spin-button, #tolNdSigma::-webkit-inner-spin-button,
+#tolTrials::-webkit-outer-spin-button, #tolTrials::-webkit-inner-spin-button,
+#tolThr::-webkit-outer-spin-button, #tolThr::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }

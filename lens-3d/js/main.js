@@ -691,10 +691,10 @@ function updateTol() {
   const sMax = Math.max(1e-9, ...res.sensitivity.slice(0, N).map(s => s.dRmsUm || 0));
   for (let i = 0; i < N; i++) {
     const s = res.sensitivity[i]; const yy = sy0 + i * ((sy1 - sy0) / Math.max(1, N));
-    const w = (s.dRmsUm || 0) / sMax * (sx1 - sx0 - 150);
-    g.push(`<text x="${sx0}" y="${(yy + 9).toFixed(1)}" fill="#9caab4" font-size="11" font-family="${mono}">${s.label}</text>`);
-    g.push(`<rect x="${sx0 + 80}" y="${(yy + 1).toFixed(1)}" width="${Math.max(0, w).toFixed(1)}" height="10" fill="#ffb021" opacity=".85"/>`);
-    g.push(`<text x="${sx0 + 84 + w}" y="${(yy + 9).toFixed(1)}" fill="#E6EDF1" font-size="10.5" font-family="${mono}">${s.dRmsUm == null ? '—' : s.dRmsUm.toFixed(3)}</text>`);
+    const w = (s.dRmsUm || 0) / sMax * (sx1 - sx0 - 170);
+    g.push(`<text x="${sx0}" y="${(yy + 9).toFixed(1)}" fill="#C8D6E1" font-size="12" font-family="${mono}">${s.label}</text>`);
+    g.push(`<rect x="${sx0 + 100}" y="${(yy + 1).toFixed(1)}" width="${Math.max(0, w).toFixed(1)}" height="11" fill="#ffb021" opacity=".85"/>`);
+    g.push(`<text x="${sx0 + 104 + w}" y="${(yy + 9).toFixed(1)}" fill="#E6EDF1" font-size="11" font-family="${mono}">${s.dRmsUm == null ? '—' : s.dRmsUm.toFixed(3)}</text>`);
   }
   const fmt = v => (v == null || !isFinite(v)) ? '—' : v.toFixed(2);
   const y = 400;
