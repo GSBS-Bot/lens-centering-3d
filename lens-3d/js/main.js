@@ -26,6 +26,8 @@ const spotView = document.getElementById('spotView');
 const spotMain = document.getElementById('spotMain');
 const spotGrid = document.getElementById('spotGrid');
 const spotField = document.getElementById('spotField');
+const spotZoom = document.getElementById('spotZoom');
+const spotZoomVal = document.getElementById('spotZoomVal');
 const spotWavelength = document.getElementById('spotWavelength');
 const spotAiry = document.getElementById('spotAiry');
 const illumView = document.getElementById('illumView');
@@ -538,7 +540,13 @@ function populateSpotSelects() {
     if (!spotWavelength.querySelector(`option[value="${cur}"]`)) spotWavelength.value = 'all';
   }
 }
-function updateSpot() {
+let _spotLast = null;
+function applySpotZoom() {
+  if (!_spotLast || !spotMain) return;
+  const zr = Math.max(0.2, Math.min(5, (parseFloat(spotZoom?.value) || 100) / 100));   // 相对自动窗口
+  if (spotZoomVal) spotZoomVal.textContent = Math.round(zr * 100) + '%';
+  renderSpotSVG(spotMain, _spotLast.spots, _spotLast.wlList, _spotLast.gwin / zr, _spotLast.primaryNm, _spotLast.airyR);
+}function updateSpot() {
   if (!spotMain) return;
   const nGrid = Math.max(5, Math.min(41, parseInt(spotGrid?.value, 10) || 15)) | 0;
   const wlAll = activeLambdas().lambdas;
@@ -572,7 +580,8 @@ function updateSpot() {
   });
   const fno = (lastTrace.fo && isFinite(lastTrace.fo.fno)) ? lastTrace.fo.fno : (sys.fno || 0);
   const airyR = (spotAiry?.checked && fno > 0) ? airyRadius(fno, pri.nm / 1000) : 0;
-  renderSpotSVG(spotMain, spots, wlList, gwin, pri.nm, airyR);
+  _spotLast = { spots, wlList, gwin, primaryNm: pri.nm, airyR };
+  applySpotZoom();
 }
 // 小字号说明文字按「显示宽度/viewBox 宽度」放大，保证在缩放后的 SVG 里仍然清晰可读
 function legible(html, el, vbW) {
@@ -615,6 +624,8 @@ function renderSpotSVG(el, spots, wlList, win, primaryNm, airyR) {
       g.push(`<line x1="${px}" y1="${(py + off).toFixed(1)}" x2="${px + plotSize}" y2="${(py + off).toFixed(1)}" stroke="#1b232d" stroke-width="1"/>`);
     }
     g.push(`<rect x="${px}" y="${py}" width="${plotSize}" height="${plotSize}" fill="none" stroke="#4F7D89" stroke-width="1"/>`);
+    g.push(`<clipPath id="spotC${i}"><rect x="${px}" y="${py}" width="${plotSize}" height="${plotSize}"/></clipPath>`);
+    g.push(`<g clip-path="url(#spotC${i})">`);
     // 点(按波长分色)；质心为原点
     const cX = px + plotSize / 2, cY = py + plotSize / 2;
     const priIdx = Math.max(0, s.groups.findIndex(gr => Math.abs(gr.nm - primaryNm) < 1e-6));
@@ -624,6 +635,7 @@ function renderSpotSVG(el, spots, wlList, win, primaryNm, airyR) {
       g.push(`<circle cx="${(cX + (p[0] - s.cx) * sc).toFixed(2)}" cy="${(cY - (p[1] - s.cy) * sc).toFixed(2)}" r="1.0" fill="${adaptHexStr(gr.color)}" opacity="${gi === priIdx ? 1 : 0.75}"/>`);
     g.push(`<circle cx="${cX}" cy="${cY}" r="0" fill="none"/>`);
     if (airyR > 0) g.push(`<circle cx="${cX}" cy="${cY}" r="${(airyR * sc).toFixed(2)}" fill="none" stroke="#3ddc97" stroke-width="1" stroke-dasharray="3 2" opacity=".8"/>`);
+    g.push('</g>');
     // 左侧比例尺(窗口半宽 wn=win, 标注盒宽 2*win, μm)
     const sbX = px - 4;
     g.push(`<line x1="${sbX}" y1="${py}" x2="${sbX}" y2="${py + plotSize}" stroke="#9caab4" stroke-width="1"/>`);
@@ -1708,6 +1720,7 @@ if (tabSpot) tabSpot.addEventListener('click', () => { populateSpotSelects(); se
 if (tabIllum) tabIllum.addEventListener('click', () => { populateIllumSelects(); setPanelTab('illum'); });
 if (tabMtf) tabMtf.addEventListener('click', () => { populateMtfSelects(); setPanelTab('mtf'); });
 if (tabAber) tabAber.addEventListener('click', () => { populateAberSelects(); setPanelTab('aber'); });
+if (spotZoom) spotZoom.addEventListener('input', applySpotZoom);
 for (const el of [spotGrid, spotField, spotWavelength, spotAiry]) {
   if (el) el.addEventListener('input', () => updateSpot());
 }

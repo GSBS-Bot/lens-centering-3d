@@ -342,3 +342,6 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible, .theme-dot
 /* ---------- ④ 计算中骨架（异步离焦 MTF）---------- */
 .calc-spin { transform-box: fill-box; transform-origin: center; animation: calcspin .9s linear infinite; }
 @keyframes calcspin { to { transform: rotate(360deg); } }
+/* 点列图缩放滑块 */
+#spotZoom { width: 108px; height: auto; padding: 0; accent-color: var(--accent); vertical-align: middle; }
+#spotZoomVal { min-width: 34px; display: inline-block; text-align: right; }
