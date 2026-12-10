@@ -371,3 +371,8 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible, .theme-dot
 #tolNdSigma::-webkit-outer-spin-button, #tolNdSigma::-webkit-inner-spin-button,
 #tolTrials::-webkit-outer-spin-button, #tolTrials::-webkit-inner-spin-button,
 #tolThr::-webkit-outer-spin-button, #tolThr::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* ---------- 工作F数 / 每视场光线：输入框加宽 + 隐藏调节箭头，避免数字截断 ---------- */
+.fieldbar #wfn, .fieldbar #npupil { width: 68px; -moz-appearance: textfield; }
+.fieldbar #wfn::-webkit-outer-spin-button, .fieldbar #wfn::-webkit-inner-spin-button,
+.fieldbar #npupil::-webkit-outer-spin-button, .fieldbar #npupil::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
