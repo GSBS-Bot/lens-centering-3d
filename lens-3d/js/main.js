@@ -5,7 +5,7 @@ import { System, demoSingleElement, DEMO_LENSES, ELEMENTS } from './model.js?v=0
 import { buildSystemGroup, buildSurfaceMarker, renderLayoutSVG, layoutBadge, setTheme3D } from './geom.js?v=1.1.8';
 import { LDM } from './ldm.js?v=0.8.4';
 import { importFile, importFriendJson, exportZmx } from './import.js?v=1.5.29';
-import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus } from './trace.js?v=1.5.25';
+import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus, toleranceAnalysis } from './trace.js?v=1.5.30';
 import { geometricOTFComplex, diffractionLimit, sampleOtfComplex, otfFromPupil, otfFromOpd, throughFocusFromPupil, throughFocusMultiColor, throughFocusMTF, defocusWaves } from './mtf.js?v=1.5.19';
 
 const STATUS = document.querySelector('.status');
@@ -50,6 +50,17 @@ const mtfFocusUnit = document.getElementById('mtfFocusUnit');
 const mtfFocusUnitLabel = document.getElementById('mtfFocusUnitLabel');
 const mtfFocusCores = document.getElementById('mtfFocusCores');
 const tabAber = document.getElementById('tabAber');
+const tabTol = document.getElementById('tabTol');
+const tolView = document.getElementById('tolView');
+const tolMain = document.getElementById('tolMain');
+const tolField = document.getElementById('tolField');
+const tolWavelength = document.getElementById('tolWavelength');
+const tolThiSigma = document.getElementById('tolThiSigma');
+const tolRdySigma = document.getElementById('tolRdySigma');
+const tolTrials = document.getElementById('tolTrials');
+const tolThr = document.getElementById('tolThr');
+const tolRunBtn = document.getElementById('tolRunBtn');
+const tolStatus = document.getElementById('tolStatus');
 const aberView = document.getElementById('aberView');
 const aberMain = document.getElementById('aberMain');
 const aberType = document.getElementById('aberType');
@@ -513,20 +524,140 @@ function setPanelTab(which) {
   const isIllum = which === 'illum';
   const isMtf = which === 'mtf';
   const isAber = which === 'aber';
+  const isTol = which === 'tol';
   if (spotView) spotView.classList.toggle('on', isSpot);
   if (illumView) illumView.classList.toggle('on', isIllum);
   if (mtfView) mtfView.classList.toggle('on', isMtf);
   if (aberView) aberView.classList.toggle('on', isAber);
+  if (tolView) tolView.classList.toggle('on', isTol);
   if (tabSpot) tabSpot.classList.toggle('active', isSpot);
   if (tabIllum) tabIllum.classList.toggle('active', isIllum);
   if (tabMtf) tabMtf.classList.toggle('active', isMtf);
   if (tabAber) tabAber.classList.toggle('active', isAber);
+  if (tabTol) tabTol.classList.toggle('active', isTol);
   if (isSpot) updateSpot();
   else if (isIllum) updateIllum();
   else if (isMtf) updateMtf();
   else if (isAber) updateAber();
+  else if (isTol) updateTol();
 }
-function populateSpotSelects() {
+// ======================= 公差（P4 UI）=======================
+let _tolWorker = null, _tolReqId = 0, _tolGen = 0, _tolLast = null;
+function _tolWorkerOK() { return typeof Worker !== 'undefined'; }
+function _getTolWorker() {
+  if (_tolWorker) return _tolWorker;
+  try { _tolWorker = new Worker(new URL('./tol-worker.js?v=1.5.30', import.meta.url), { type: 'module' }); }
+  catch (e) { _tolWorker = null; }
+  return _tolWorker;
+}
+function _renderTolLoading() {
+  if (!tolMain) return;
+  try {
+    const cs = getComputedStyle(document.documentElement);
+    const ac = (cs.getPropertyValue('--accent') || '#4cc2ff').trim();
+    const i2 = (cs.getPropertyValue('--ink2') || '#9CAAB4').trim();
+    tolMain.setAttribute('viewBox', '0 0 1000 520');
+    tolMain.innerHTML = '<g><circle class="calc-spin" cx="500" cy="240" r="16" fill="none" stroke="' + ac + '" stroke-width="3" stroke-dasharray="70 50" stroke-linecap="round"/><text x="500" y="284" text-anchor="middle" font-size="13" font-family="ui-monospace,monospace" fill="' + i2 + '">公差计算中…</text></g>';
+  } catch (e) {}
+}
+function populateTolSelects() {
+  if (tolField) {
+    const list = parseFields(fvalsEl?.value); if (!list.length) list.push(0);
+    const cur = tolField.value;
+    tolField.innerHTML = '<option value="all">全部</option>' + list.map(f => `<option value="${f}">${f}</option>`).join('');
+    tolField.value = (cur && tolField.querySelector(`option[value="${cur}"]`)) ? cur : 'all';
+  }
+  if (tolWavelength) {
+    const wl = activeLambdas().lambdas; const cur = tolWavelength.value;
+    tolWavelength.innerHTML = '<option value="primary">主波长</option>' + wl.map(w => `<option value="${w.nm}">${Math.round(w.nm)}nm</option>`).join('');
+    tolWavelength.value = (cur && tolWavelength.querySelector(`option[value="${cur}"]`)) ? cur : 'primary';
+  }
+}
+function _tolSync(cfg, fields) { try { return toleranceAnalysis(sys, fields, cfg); } catch (e) { return null; } }
+function updateTol() {
+  if (!tolMain) return;
+  const gen = ++_tolGen;
+  const mode = fmodeEl?.value || 'angle';
+  const baseList = parseFields(fvalsEl?.value); if (!baseList.length) baseList.push(0);
+  const fsel = tolField?.value || 'all';
+  const fields = fsel === 'all' ? baseList : [+fsel];
+  const wlAll = activeLambdas().lambdas; const pri = wlAll[activeLambdas().primary] || wlAll[0];
+  const wsel = tolWavelength?.value || 'primary';
+  const w = (wsel === 'primary') ? pri : (wlAll.find(x => String(x.nm) === wsel) || pri);
+  const lambdaUm = (w.nm || 587.56) / 1000;
+  const thiSigma = (parseFloat(tolThiSigma?.value) || 0) / 1000;
+  const rdySigma = (parseFloat(tolRdySigma?.value) || 0) / 1000;
+  const trials = Math.max(20, Math.min(20000, parseInt(tolTrials?.value, 10) || 500));
+  const thrIn = parseFloat(tolThr?.value);
+  const cfg = { mode, lambdaUm, nGrid: 11, trials, seed: 12345, thiSigma, rdySigma, vigCoefs: vigForFields(fields) };
+  if (isFinite(thrIn) && thrIn > 0) cfg.thresholdUm = thrIn;
+  _renderTolLoading();
+  if (tolStatus) tolStatus.textContent = '计算中…';
+  const done = (res) => {
+    if (gen !== _tolGen) return;
+    if (tolStatus) tolStatus.textContent = res ? '' : '计算失败';
+    if (res) _tolLast = res;
+    renderTolSVG(tolMain, res);
+  };
+  const worker = _tolWorkerOK() ? _getTolWorker() : null;
+  if (worker) {
+    const id = ++_tolReqId;
+    const onMsg = (ev) => {
+      if (!ev.data || ev.data.id !== id) return;
+      worker.removeEventListener('message', onMsg);
+      if (ev.data.ok) done(ev.data.res); else done(_tolSync(cfg, fields));
+    };
+    worker.addEventListener('message', onMsg);
+    try { worker.postMessage({ id, sysJSON: sys.toJSON(), fields, cfg }); }
+    catch (e) { worker.removeEventListener('message', onMsg); done(_tolSync(cfg, fields)); }
+  } else { done(_tolSync(cfg, fields)); }
+}
+function renderTolSVG(el, res) {
+  if (!el) return;
+  const W = 1000, H = 520; el.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const g = [];
+  const mono = 'ui-monospace,monospace';
+  g.push(`<text x="20" y="20" fill="#E6EDF1" font-size="13" font-weight="600" font-family="${mono}">公差分析 · 蒙特卡洛(RMS) + 灵敏度 · 面：像面</text>`);
+  if (!res || !res.monteCarlo) { g.push(`<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#9caab4" font-size="12" font-family="${mono}">点“运行公差”计算</text>`); el.innerHTML = g.join(''); return; }
+  const mc = res.monteCarlo, hist = mc.hist;
+  const hx0 = 70, hx1 = 560, hy0 = 70, hy1 = 360;
+  g.push(`<rect x="${hx0}" y="${hy0}" width="${(hx1 - hx0)}" height="${(hy1 - hy0)}" fill="none" stroke="#4F7D89" stroke-width="1"/>`);
+  g.push(`<text x="${(hx0 + hx1) / 2}" y="${hy0 - 8}" text-anchor="middle" fill="#E6EDF1" font-size="11.5" font-family="${mono}">RMS 分布（${mc.trials} 次）</text>`);
+  if (hist && hist.counts.some(c => c > 0)) {
+    const lo = hist.lo, hi = hist.hi, nb = hist.bins;
+    const cmax = Math.max(...hist.counts, 1);
+    const X = v => hx0 + (v - lo) / (hi - lo || 1) * (hx1 - hx0);
+    const bw = (hx1 - hx0) / nb;
+    for (let b = 0; b < nb; b++) {
+      const c = hist.counts[b]; if (!c) continue;
+      const bh = c / cmax * (hy1 - hy0);
+      g.push(`<rect x="${(hx0 + b * bw + 1).toFixed(1)}" y="${(hy1 - bh).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${bh.toFixed(1)}" fill="#4cc2ff" opacity=".85"/>`);
+    }
+    for (let k = 0; k <= 5; k++) { const v = lo + (hi - lo) * k / 5, x = X(v); g.push(`<line x1="${x.toFixed(1)}" y1="${hy1}" x2="${x.toFixed(1)}" y2="${hy1 + 4}" stroke="#9caab4"/>`); g.push(`<text x="${x.toFixed(1)}" y="${hy1 + 16}" text-anchor="middle" fill="#9caab4" font-size="9.5" font-family="${mono}">${v.toFixed(1)}</text>`); }
+    if (res.thresholdUm != null && res.thresholdUm > lo && res.thresholdUm < hi) {
+      const x = X(res.thresholdUm);
+      g.push(`<line x1="${x.toFixed(1)}" y1="${hy0}" x2="${x.toFixed(1)}" y2="${hy1}" stroke="#3ddc97" stroke-width="1.4" stroke-dasharray="5 3"/>`);
+      g.push(`<text x="${(x + 4).toFixed(1)}" y="${hy0 + 12}" fill="#3ddc97" font-size="10" font-family="${mono}">阈值 ${res.thresholdUm.toFixed(1)}μm</text>`);
+    }
+  }
+  g.push(`<text x="${(hx0 + hx1) / 2}" y="${hy1 + 34}" text-anchor="middle" fill="#9caab4" font-size="10.5" font-family="${mono}">RMS (μm)</text>`);
+  const sx0 = 640, sx1 = 970, sy0 = 70, sy1 = 360, N = Math.min(10, res.sensitivity.length);
+  g.push(`<text x="${(sx0 + sx1) / 2}" y="${sy0 - 8}" text-anchor="middle" fill="#E6EDF1" font-size="11.5" font-family="${mono}">灵敏度 Top${N}（±1σ 的 RMS 变化 μm）</text>`);
+  const sMax = Math.max(1e-9, ...res.sensitivity.slice(0, N).map(s => s.dRmsUm || 0));
+  for (let i = 0; i < N; i++) {
+    const s = res.sensitivity[i]; const yy = sy0 + i * ((sy1 - sy0) / Math.max(1, N));
+    const w = (s.dRmsUm || 0) / sMax * (sx1 - sx0 - 150);
+    g.push(`<text x="${sx0}" y="${(yy + 9).toFixed(1)}" fill="#9caab4" font-size="10" font-family="${mono}">${s.label}</text>`);
+    g.push(`<rect x="${sx0 + 80}" y="${(yy + 1).toFixed(1)}" width="${Math.max(0, w).toFixed(1)}" height="10" fill="#ffb021" opacity=".85"/>`);
+    g.push(`<text x="${sx0 + 84 + w}" y="${(yy + 9).toFixed(1)}" fill="#E6EDF1" font-size="9.5" font-family="${mono}">${s.dRmsUm == null ? '—' : s.dRmsUm.toFixed(3)}</text>`);
+  }
+  const fmt = v => (v == null || !isFinite(v)) ? '—' : v.toFixed(2);
+  const y = 400;
+  g.push(`<text x="20" y="${y}" fill="#C8D6E1" font-size="12" font-family="${mono}">名义 RMS=${fmt(res.nominalUm)}μm   阈值=${fmt(res.thresholdUm)}μm   良率=${mc.yieldPct == null ? '—' : mc.yieldPct.toFixed(1) + '%'}   均值=${fmt(mc.meanUm)}μm  σ=${fmt(mc.stdUm)}μm</text>`);
+  g.push(`<text x="20" y="${y + 22}" fill="#AEBECB" font-size="11.5" font-family="${mono}">分位 P5/P50/P95 = ${fmt(mc.p5Um)} / ${fmt(mc.p50Um)} / ${fmt(mc.p95Um)} μm   最好=${fmt(mc.bestUm)}  最差=${fmt(mc.worstUm)}  失败追迹=${mc.nFailTrace}   参数数=${res.params.length}</text>`);
+  g.push(`<text x="20" y="${y + 44}" fill="#AEBECB" font-size="11" font-family="${mono}">注：旋转对称·厚度/半径扰动·单波长；后续扩展偏心/倾斜/折射率。</text>`);
+  el.innerHTML = g.join('');
+}function populateSpotSelects() {
   if (spotField) {
     const list = parseFields(fvalsEl?.value); if (!list.length) list.push(0);
     const cur = spotField.value;
@@ -1581,6 +1712,7 @@ function refreshActivePanel() {
     if (illumView && illumView.classList.contains('on')) { populateIllumSelects(); updateIllum(); }
     else if (mtfView && mtfView.classList.contains('on')) { populateMtfSelects(); updateMtf(); }
     else if (aberView && aberView.classList.contains('on')) { populateAberSelects(); updateAber(); }
+    else if (tolView && tolView.classList.contains('on')) { populateTolSelects(); if (tolStatus) tolStatus.textContent = '系统已变更，请点“运行公差”'; }
   };
   if (_panelTimer) clearTimeout(_panelTimer);
   _panelTimer = setTimeout(run, 30);
@@ -1720,6 +1852,9 @@ if (tabSpot) tabSpot.addEventListener('click', () => { populateSpotSelects(); se
 if (tabIllum) tabIllum.addEventListener('click', () => { populateIllumSelects(); setPanelTab('illum'); });
 if (tabMtf) tabMtf.addEventListener('click', () => { populateMtfSelects(); setPanelTab('mtf'); });
 if (tabAber) tabAber.addEventListener('click', () => { populateAberSelects(); setPanelTab('aber'); });
+if (tabTol) tabTol.addEventListener('click', () => { populateTolSelects(); setPanelTab('tol'); });
+if (tolRunBtn) tolRunBtn.addEventListener('click', () => updateTol());
+for (const el of [tolThiSigma, tolRdySigma, tolTrials, tolThr, tolField, tolWavelength]) { if (el) el.addEventListener('change', () => { if (tolStatus) tolStatus.textContent = '参数已改，点“运行公差”'; }); }
 if (spotZoom) spotZoom.addEventListener('input', applySpotZoom);
 for (const el of [spotGrid, spotField, spotWavelength, spotAiry]) {
   if (el) el.addEventListener('input', () => updateSpot());

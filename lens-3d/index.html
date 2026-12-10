@@ -12,7 +12,7 @@
     // 版本自检：CDN/浏览器可能缓存 HTML（max-age=600）。拉取 version.txt（禁缓存），
     // 若与内置版本不同则用 appv 参数强制重新加载 HTML，避免看到旧版。
     (function () {
-      var APP = '1.5.29';
+      var APP = '1.5.30';
       try {
         fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })
           .then(function (r) { return r.ok ? r.text() : ''; })
@@ -97,6 +97,7 @@
             <button id="tabIllum" class="tab" type="button">相对照度</button>
             <button id="tabMtf" class="tab" type="button">MTF</button>
             <button id="tabAber" class="tab" type="button">像差</button>
+            <button id="tabTol" class="tab" type="button">公差</button>
           </div>
           <span id="layoutBadge" class="layoutBadge"></span>
         </div>
@@ -148,6 +149,19 @@
             </div>
             <div class="plotWrap"><svg id="aberMain"></svg></div>
           </div>
+          <div id="tolView" class="spotView">
+            <div class="spot-ctrl">
+              <label title="厚度公差 σ（μm）">厚度σ <input id="tolThiSigma" type="number" value="20" min="0" step="1"> μm</label>
+              <label title="曲率半径公差 σ（μm）">半径σ <input id="tolRdySigma" type="number" value="20" min="0" step="1"> μm</label>
+              <label title="蒙特卡洛试验次数">试验 <input id="tolTrials" type="number" value="500" min="20" max="20000" step="50"></label>
+              <label title="判据阈值(μm)；留空=2×名义">阈值 <input id="tolThr" type="number" placeholder="自动" step="0.1"> μm</label>
+              <label title="视场">场 <select id="tolField"><option value="all">全部</option></select></label>
+              <label title="波长">波长 <select id="tolWavelength"><option value="primary">主波长</option></select></label>
+              <button id="tolRunBtn" type="button">运行公差</button>
+              <span id="tolStatus" class="bfval"></span>
+            </div>
+            <div class="plotWrap"><svg id="tolMain"></svg></div>
+          </div>
         </div>
       </section>
       <div id="vGrip" class="grip-h" title="拖动调整 图表 与 3D 高度"></div>
@@ -179,6 +193,6 @@
       </section>
     </main>
   </div>
-  <script type="module" src="js/main.js?v=1.5.29"></script>
+  <script type="module" src="js/main.js?v=1.5.30"></script>
 </body>
 </html>
