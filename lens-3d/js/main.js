@@ -1594,14 +1594,9 @@ if (tabAber) tabAber.addEventListener('click', () => { populateAberSelects(); se
 for (const el of [spotGrid, spotField, spotWavelength, spotAiry]) {
   if (el) el.addEventListener('input', () => updateSpot());
 }
-for (const el of [illumGrid, illumN, illumWavelength]) {
-  if (el) el.addEventListener('input', () => updateIllum());
-  if (el) el.addEventListener('change', () => updateIllum());
-}
-for (const el of [mtfAlgo, mtfField, mtfGrid, mtfNu, mtfWavelength, mtfMode, mtfFocusRange]) {
-  if (el) el.addEventListener('input', () => updateMtf());
-  if (el) el.addEventListener('change', () => updateMtf());
-}
+const _bindLive = (els, fn) => { for (const el of els) { if (!el) continue; el.addEventListener((el.tagName || '').toLowerCase() === 'select' ? 'change' : 'input', () => fn()); } };
+_bindLive([illumGrid, illumN, illumWavelength], updateIllum);
+_bindLive([mtfAlgo, mtfField, mtfGrid, mtfNu, mtfWavelength, mtfMode, mtfFocusRange], updateMtf);
 for (const el of [aberType, aberField, aberGrid, aberRange, aberWavelength]) {
   if (el) el.addEventListener('input', () => updateAber());
   if (el) el.addEventListener('change', () => updateAber());
