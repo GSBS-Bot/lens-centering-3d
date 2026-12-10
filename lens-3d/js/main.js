@@ -6,7 +6,7 @@ import { buildSystemGroup, buildSurfaceMarker, renderLayoutSVG, layoutBadge, set
 import { LDM } from './ldm.js?v=0.8.4';
 import { importFile, importFriendJson, exportZmx } from './import.js?v=1.4.3';
 import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus } from './trace.js?v=1.5.18';
-import { geometricOTFComplex, diffractionLimit, sampleOtfComplex, otfFromPupil, otfFromOpd, throughFocusFromPupil, throughFocusMultiColor, throughFocusMTF, defocusWaves } from './mtf.js?v=1.4.4';
+import { geometricOTFComplex, diffractionLimit, sampleOtfComplex, otfFromPupil, otfFromOpd, throughFocusFromPupil, throughFocusMultiColor, throughFocusMTF, defocusWaves } from './mtf.js?v=1.5.19';
 
 const STATUS = document.querySelector('.status');
 const renderFo = document.getElementById('fo');
@@ -1139,7 +1139,101 @@ function renderMtfSVG(el, d) {
 }
 
 // ---- P0b：MTF 离焦曲线（真实波前瞳函数 + 离焦相位扫描）----
-function updateMtfFocus() {
+// ---------- 离焦 MTF 加速：B(缓存) + C(Worker 并行) ----------
+const _USE_WORKERS = true;
+const _FOCUS_VER = '1.5.19';
+let _mtfGen = 0;
+let _focusPool = null;
+let _reqId = 0;
+let _mtfRefKeys = { key: '', arr: null };
+const _pupilCache = new Map();
+
+function _hashStr(s) { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
+function _focusPoolOK() { return _USE_WORKERS && typeof Worker !== 'undefined'; }
+function _vkey(v) { return v ? `${(+v.xLo).toFixed(4)},${(+v.yHi).toFixed(4)},${(+v.xHi).toFixed(4)},${(+v.yLo).toFixed(4)}` : 'nil'; }
+function _zeroArr(n) { const a = new Array(n); for (let i = 0; i < n; i++) a[i] = 0; return a; }
+
+function _ensurePool(n) {
+  try {
+    const url = new URL('./mtf-worker.js?v=' + _FOCUS_VER, import.meta.url);
+    if (!_focusPool) _focusPool = [];
+    while (_focusPool.length < n) _focusPool.push({ w: new Worker(url, { type: 'module' }), busy: false });
+  } catch (e) { if (!_focusPool) _focusPool = []; }
+  return _focusPool;
+}
+
+// 同步回退：per-field 追迹 OPD(带缓存) + 离焦 OTF
+function _computeSetsSync(opt) {
+  const { mode, fields, wlList, vigs, nu, dz, fno, nGrid, sig } = opt;
+  const out = [];
+  for (let fi = 0; fi < fields.length; fi++) {
+    const fv = +fields[fi];
+    const vc = vigs ? vigs[fi] : null;
+    const wlKey = wlList.map(w => (w.nm) + ':' + (w.weight ?? 1)).join(',');
+    const key = sig + '|' + mode + '|' + fv + '|' + nGrid + '|' + wlKey + '|' + _vkey(vc);
+    let pupils = _pupilCache.get(key);
+    if (!pupils) {
+      pupils = []; let refX, refY;
+      for (const w of wlList) {
+        const lamUm = (w.nm || 587.56) / 1000;
+        const wv = traceWavefront(sys, surfaceList, { mode, field: fv, lambdaUm: lamUm, nGrid, refX, refY, vigCoef: vc });
+        if (!wv.ok) continue;
+        if (refX == null) { refX = wv.cx; refY = wv.cy; }
+        pupils.push({ re: wv.re, im: wv.im, N: wv.N, R: wv.R, nuC: wv.nuC, weight: w.weight ?? 1, lambdaUm: lamUm });
+      }
+      if (_pupilCache.size > 200) _pupilCache.clear();
+      _pupilCache.set(key, pupils);
+    }
+    if (!pupils.length) { out.push({ field: fv, T: _zeroArr(dz.length), S: _zeroArr(dz.length), ok: false }); continue; }
+    const r = throughFocusMultiColor(pupils, nu, dz, fno);
+    out.push({ field: fv, T: r.T, S: r.S, ok: true });
+  }
+  return out;
+}
+
+// Worker 池执行：按视场派发；15s 超时或异常 -> 返回 null 触发同步回退
+function _runFocusWorkers(init, jobs) {
+  const nCpu = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4;
+  const n = Math.max(1, Math.min(4, nCpu - 1, jobs.length));
+  const pool = _ensurePool(n);
+  if (!pool || !pool.length) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const results = new Array(jobs.length);
+    let nextIdx = 0, finished = 0;
+    const timer = setTimeout(() => { try { for (const p of pool) p.busy = false; } catch (e) {} resolve(null); }, 15000);
+    const pump = () => {
+      for (const p of pool) {
+        if (p.busy) continue;
+        if (nextIdx >= jobs.length) break;
+        const idx = nextIdx++, job = jobs[idx], id = ++_reqId;
+        p.busy = true;
+        const onMsg = (ev) => {
+          if (!ev.data || ev.data.id !== id) return;
+          p.w.removeEventListener('message', onMsg); p.busy = false;
+          const ok = !!(ev.data && ev.data.ok);
+          results[idx] = { field: job.field, ok, T: ok ? ev.data.T : _zeroArr(init.dz.length), S: ok ? ev.data.S : _zeroArr(init.dz.length) };
+          finished++;
+          if (finished === jobs.length) { clearTimeout(timer); resolve(results); } else pump();
+        };
+        p.w.addEventListener('message', onMsg);
+        p.w.postMessage({ id, sysJSON: init.sysJSON, surfaceList: init.surfaceList, sysHash: init.sysHash, mode: init.mode, nGrid: init.nGrid, wavelengths: init.wavelengths, nu: init.nu, dz: init.dz, fno: init.fno, field: job.field, vigCoef: job.vigCoef });
+      }
+    };
+    pump();
+  });
+}
+
+function _getRef(s0, fno, lamPri, dz) {
+  const key = (s0 || 0).toFixed(6) + '|' + (fno || 0).toFixed(5) + '|' + (lamPri || 0).toFixed(6) + '|' + dz[0].toFixed(4) + '|' + dz[dz.length - 1].toFixed(4) + '|' + dz.length;
+  if (_mtfRefKeys.key === key) return _mtfRefKeys.arr;
+  const w20pri = dz.map(z => defocusWaves(z / 1000, fno, lamPri));
+  const arr = s0 > 0 ? throughFocusMTF(128, 31, s0, w20pri) : null;
+  _mtfRefKeys = { key, arr };
+  return arr;
+}
+
+async function updateMtfFocus() {
+  const gen = ++_mtfGen;
   if (mtfNuLabel) mtfNuLabel.textContent = '评估频率';
   const mode = fmodeEl?.value || 'angle';
   const baseList = parseFields(fvalsEl?.value); if (!baseList.length) baseList.push(0);
@@ -1151,33 +1245,34 @@ function updateMtfFocus() {
   const lamPri = (pri.nm || 587.56) / 1000;
   const fno = (lastTrace.fo && isFinite(lastTrace.fo.fno)) ? lastTrace.fo.fno : (sys.fno || 0);
   const unit = mtfFocusUnit?.value === 'mm' ? 'mm' : 'um';
-  const toUm = unit === 'mm' ? 1000 : 1;                           // 1 显示单位 = toUm µm
+  const toUm = unit === 'mm' ? 1000 : 1;
   const wlLabel = wsel === 'all' ? `复色 · ${wlList.length} 波长` : `@${Math.round((wlList[0] && wlList[0].nm) || pri.nm || 587.56)}nm`;
   if (!(fno > 0)) { renderMtfFocusSVG(mtfMain, { dz: [], sets: [], ref: null, nuEval: 0, nm: pri.nm || 587.56, fno: 0, nuC: 0, mode, unit, toUm, wlLabel }); return; }
-  const nuC = 1 / (lamPri * fno);                                  // 衍射截止(主波长) lp/mm
+  const nuC = 1 / (lamPri * fno);
   const nuEval = Math.max(1, Math.min(1000, parseFloat(mtfNu?.value) || 45));
   const rangeIn = parseFloat(mtfFocusRange?.value);
-  const rangeUm = (isFinite(rangeIn) && rangeIn > 0) ? rangeIn * toUm : (4 * lamPri * fno * fno);  // 轴向 ±µm
+  const rangeUm = (isFinite(rangeIn) && rangeIn > 0) ? rangeIn * toUm : (4 * lamPri * fno * fno);
   const NSTEP = 41;
   const dz = []; for (let k = 0; k < NSTEP; k++) dz.push(-rangeUm + 2 * rangeUm * k / (NSTEP - 1));
   const vigs = vigForFields(fields);
-  const sets = fields.map((fv, fi) => {
-    const pupils = [];
-    let refX, refY;                                                // 复色：各波长共用同一 OPD 参考球心
-    for (const w of wlList) {
-      const lamUm = (w.nm || 587.56) / 1000;
-      const wv = traceWavefront(sys, surfaceList, { mode, field: +fv, lambdaUm: lamUm, nGrid: 64, refX, refY, vigCoef: vigs ? vigs[fi] : null });
-      if (!wv.ok) continue;
-      if (refX == null) { refX = wv.cx; refY = wv.cy; }
-      pupils.push({ re: wv.re, im: wv.im, N: wv.N, R: wv.R, nuC: wv.nuC, weight: w.weight ?? 1, lambdaUm: lamUm });
-    }
-    if (!pupils.length) return { field: +fv, T: new Array(NSTEP).fill(0), S: new Array(NSTEP).fill(0), ok: false };
-    const { T, S } = throughFocusMultiColor(pupils, nuEval, dz, fno);
-    return { field: +fv, T, S, ok: true };
-  });
-  const s0 = nuC > 0 ? Math.min(0.999, nuEval / nuC) : 0;          // 衍射极限参考(主波长·理想圆孔·同离焦)
-  const w20pri = dz.map(z => defocusWaves(z / 1000, fno, lamPri));
-  const ref = s0 > 0 ? throughFocusMTF(128, 31, s0, w20pri) : null;
+  const sig = (() => { try { return JSON.stringify(sys.toJSON()); } catch (e) { return 'nosig'; } })();
+  const wlsJob = wlList.map(w => ({ nm: w.nm, weight: w.weight ?? 1 }));
+
+  let sets = null;
+  if (_focusPoolOK()) {
+    try {
+      sets = await _runFocusWorkers(
+        { sysJSON: sys.toJSON(), surfaceList, sysHash: _hashStr(sig), mode, nGrid: 64, wavelengths: wlsJob, nu: nuEval, dz, fno },
+        fields.map((fv, fi) => ({ field: +fv, vigCoef: vigs ? vigs[fi] : null }))
+      );
+    } catch (e) { sets = null; }
+    if (gen !== _mtfGen) return;                        // 已被更新的请求取代，丢弃
+  }
+  if (!sets) sets = _computeSetsSync({ mode, fields, wlList, vigs, nu: nuEval, dz, fno, nGrid: 64, sig });
+  if (gen !== _mtfGen) return;
+
+  const s0 = nuC > 0 ? Math.min(0.999, nuEval / nuC) : 0;
+  const ref = _getRef(s0, fno, lamPri, dz);
   renderMtfFocusSVG(mtfMain, { dz, sets, ref, nuEval, nm: pri.nm || 587.56, fno, nuC, mode, unit, toUm, wlLabel });
 }
 function renderMtfFocusSVG(el, d) {

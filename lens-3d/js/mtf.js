@@ -201,7 +201,7 @@ export function otfAtNu(re, im, N, R, nuC, nu, axis = 'T') {
    nu: 评估频率(lp/mm)；dzUmList: 轴向离焦(µm)；fno: 工作F数。
    对每个 dz：逐 λ 由 W20=Δz/(8F#²λ) 加离焦相位 → OTF → 在 ν 处取复值 → Σw·OTF → |·|。
    返回 { T:[], S:[] }。 */
-export function throughFocusMultiColor(pupils, nu, dzUmList, fno) {
+export function throughFocusMultiColorRef(pupils, nu, dzUmList, fno) {
   const T = [], S = [];
   if (!pupils.length) return { T, S };
   const N = pupils[0].N;
@@ -418,4 +418,78 @@ export function selfTest() {
   }
 
   return { pass: results.every(r => r.pass), results };
+}
+
+/* ---------- 离焦 MTF 快算法（A：解析相位线性化，O(N)/dz，与 Ref 数学等价）----------
+   离焦相位 exp(i2πW20ρ²) 在自相关里只以差 ρ²−(ρ−s)² = 2s·ρ − s² 出现（线性），
+   故预计算每个剪切 m 的行/列复数相关部分和，逐 dz 只做 O(N) 求和 + 少量三角函数。 */
+function _corrRow(P, N, m) {
+  const gr = new Float64Array(N), gi = new Float64Array(N);
+  for (let j = m; j < N; j++) {
+    let sr = 0, si = 0;
+    for (let i = 0; i < N; i++) {
+      const k = j * N + i, k2 = (j - m) * N + i;
+      const pr = P.re[k], pi = P.im[k]; if (!pr && !pi) continue;
+      const qr = P.re[k2], qi = P.im[k2]; if (!qr && !qi) continue;
+      sr += pr * qr + pi * qi; si += pi * qr - pr * qi;
+    }
+    gr[j] = sr; gi[j] = si;
+  }
+  return { gr, gi };
+}
+function _corrCol(P, N, m) {
+  const gr = new Float64Array(N), gi = new Float64Array(N);
+  for (let i = m; i < N; i++) {
+    let sr = 0, si = 0;
+    for (let j = 0; j < N; j++) {
+      const k = j * N + i, k2 = j * N + (i - m);
+      const pr = P.re[k], pi = P.im[k]; if (!pr && !pi) continue;
+      const qr = P.re[k2], qi = P.im[k2]; if (!qr && !qi) continue;
+      sr += pr * qr + pi * qi; si += pi * qr - pr * qi;
+    }
+    gr[i] = sr; gi[i] = si;
+  }
+  return { gr, gi };
+}
+function _otfAxisW20(G, m, o, R2, w20, dc) {
+  const gr = G.gr, gi = G.gi, N = gr.length;
+  const k = 2 * Math.PI * w20 * 2 * m / R2;
+  let sr = 0, si = 0;
+  for (let idx = 0; idx < N; idx++) {
+    const ar = gr[idx], ai = gi[idx]; if (!ar && !ai) continue;
+    const ph = k * (idx - o), c = Math.cos(ph), s = Math.sin(ph);
+    sr += ar * c - ai * s; si += ar * s + ai * c;
+  }
+  const cst = -2 * Math.PI * w20 * m * m / R2, cc = Math.cos(cst), ss = Math.sin(cst);
+  const d = dc || 1;
+  return { re: (sr * cc - si * ss) / d, im: (sr * ss + si * cc) / d };
+}
+export function throughFocusMultiColor(pupils, nu, dzUmList, fno) {
+  const T = [], S = [];
+  if (!pupils.length) return { T, S };
+  const pre = pupils.map((p) => {
+    const s = p.nuC > 0 ? nu / p.nuC * 2 * p.R : 0;
+    const m0 = Math.floor(s), t = s - m0, m1 = m0 + 1;
+    const o = p.N >> 1, R2 = p.R * p.R;
+    let dc = 0; for (let k = 0; k < p.N * p.N; k++) { const r = p.re[k], im = p.im[k]; dc += r * r + im * im; }
+    return { p, m0, m1, t, o, R2, dc: dc || 1, row0: _corrRow(p, p.N, m0), row1: _corrRow(p, p.N, m1), col0: _corrCol(p, p.N, m0), col1: _corrCol(p, p.N, m1) };
+  });
+  for (let q = 0; q < dzUmList.length; q++) {
+    const dzMm = dzUmList[q] / 1000;
+    let rT = 0, iT = 0, rS = 0, iS = 0, wsum = 0;
+    for (const e of pre) {
+      const w = e.p.weight ?? 1;
+      const w20 = defocusWaves(dzMm, fno, e.p.lambdaUm);
+      const aT = _otfAxisW20(e.row0, e.m0, e.o, e.R2, w20, e.dc), bT = _otfAxisW20(e.row1, e.m1, e.o, e.R2, w20, e.dc);
+      const aS = _otfAxisW20(e.col0, e.m0, e.o, e.R2, w20, e.dc), bS = _otfAxisW20(e.col1, e.m1, e.o, e.R2, w20, e.dc);
+      const t = e.t;
+      const cTr = aT.re + (bT.re - aT.re) * t, cTi = aT.im + (bT.im - aT.im) * t;
+      const cSr = aS.re + (bS.re - aS.re) * t, cSi = aS.im + (bS.im - aS.im) * t;
+      rT += w * cTr; iT += w * cTi; rS += w * cSr; iS += w * cSi; wsum += w;
+    }
+    const d = wsum || 1;
+    T.push(Math.min(1, Math.hypot(rT / d, iT / d)));
+    S.push(Math.min(1, Math.hypot(rS / d, iS / d)));
+  }
+  return { T, S };
 }
