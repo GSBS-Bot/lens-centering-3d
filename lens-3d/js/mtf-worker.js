@@ -1,8 +1,10 @@
-// mtf-worker.js — 离焦 MTF 的 Worker：per-field 做 波前采样(traceWavefront) + 离焦 OTF(throughFocusMultiColor)
-// 主线程把系统快照(sysJSON/surfaceList) 与作业(field/vig) 发来；这里重建 System、带缓存地算完回传 T/S。
+// mtf-worker.js — 离焦 MTF 的 Worker
+// 作业两类：
+//   kind='focus'：per-field 波前采样(traceWavefront) + 离焦 OTF(throughFocusMultiColor)
+//   kind='ref'  ：衍射极限参考曲线 throughFocusMTF（纯数学，无追迹）
 import { System } from './model.js?v=1.5.19';
 import { traceWavefront } from './trace.js?v=1.5.19';
-import { throughFocusMultiColor } from './mtf.js?v=1.5.19';
+import { throughFocusMultiColor, throughFocusMTF } from './mtf.js?v=1.5.19';
 
 const _sysCache = new Map();     // sysHash -> System
 const _pupilCache = new Map();   // key -> pupils[]
@@ -21,7 +23,7 @@ function getPupils(sys, surfaceList, m) {
   const key = m.sysHash + '|' + m.mode + '|' + m.field + '|' + m.nGrid + '|' + wlKey + '|' + vkey(m.vigCoef);
   if (_pupilCache.has(key)) return _pupilCache.get(key);
   const pupils = [];
-  let refX, refY;                                  // 复色：各波长共用同一 OPD 参考球心
+  let refX, refY;                                   // 复色：各波长共用同一 OPD 参考球心
   for (const w of m.wavelengths) {
     const lamUm = (w.nm || 587.56) / 1000;
     const wv = traceWavefront(sys, surfaceList, { mode: m.mode, field: +m.field, lambdaUm: lamUm, nGrid: m.nGrid, refX, refY, vigCoef: m.vigCoef });
@@ -38,12 +40,17 @@ self.onmessage = (ev) => {
   const m = ev.data || {};
   const id = m.id;
   try {
+    if (m.kind === 'ref') {
+      const arr = (m.s0 > 0) ? throughFocusMTF(m.N || 128, m.R || 31, m.s0, m.w20 || []) : null;
+      self.postMessage({ id, kind: 'ref', ok: !!arr, arr });
+      return;
+    }
     const sys = getSys(m.sysJSON, m.sysHash);
     const pupils = getPupils(sys, m.surfaceList, m);
-    if (!pupils.length) { self.postMessage({ id, field: m.field, ok: false }); return; }
+    if (!pupils.length) { self.postMessage({ id, kind: 'focus', field: m.field, ok: false }); return; }
     const { T, S } = throughFocusMultiColor(pupils, m.nu, m.dz, m.fno);
-    self.postMessage({ id, field: m.field, ok: true, T, S });
+    self.postMessage({ id, kind: 'focus', field: m.field, ok: true, T, S });
   } catch (e) {
-    self.postMessage({ id, field: m.field, ok: false, error: String((e && e.message) || e) });
+    self.postMessage({ id, kind: m.kind || 'focus', field: m.field, ok: false, error: String((e && e.message) || e) });
   }
 };

@@ -1141,7 +1141,7 @@ function renderMtfSVG(el, d) {
 // ---- P0b：MTF 离焦曲线（真实波前瞳函数 + 离焦相位扫描）----
 // ---------- 离焦 MTF 加速：B(缓存) + C(Worker 并行) ----------
 const _USE_WORKERS = true;
-const _FOCUS_VER = '1.5.19';
+const _FOCUS_VER = '1.5.22';
 let _mtfGen = 0;
 let _focusPool = null;
 let _reqId = 0;
@@ -1192,15 +1192,15 @@ function _computeSetsSync(opt) {
 }
 
 // Worker 池执行：按视场派发；15s 超时或异常 -> 返回 null 触发同步回退
-function _runFocusWorkers(init, jobs) {
+function _runPool(common, jobs) {
   const nCpu = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4;
-  const n = Math.max(1, Math.min(4, nCpu - 1, jobs.length));
+  const n = Math.max(1, Math.min(nCpu, jobs.length));      // 加大：按核数（不超过作业数）
   const pool = _ensurePool(n);
   if (!pool || !pool.length) return Promise.resolve(null);
   return new Promise((resolve) => {
     const results = new Array(jobs.length);
     let nextIdx = 0, finished = 0;
-    const timer = setTimeout(() => { try { for (const p of pool) p.busy = false; } catch (e) {} resolve(null); }, 15000);
+    const timer = setTimeout(() => { try { for (const p of pool) p.busy = false; } catch (e) {} resolve(null); }, 20000);
     const pump = () => {
       for (const p of pool) {
         if (p.busy) continue;
@@ -1210,19 +1210,17 @@ function _runFocusWorkers(init, jobs) {
         const onMsg = (ev) => {
           if (!ev.data || ev.data.id !== id) return;
           p.w.removeEventListener('message', onMsg); p.busy = false;
-          const ok = !!(ev.data && ev.data.ok);
-          results[idx] = { field: job.field, ok, T: ok ? ev.data.T : _zeroArr(init.dz.length), S: ok ? ev.data.S : _zeroArr(init.dz.length) };
+          results[idx] = ev.data;
           finished++;
           if (finished === jobs.length) { clearTimeout(timer); resolve(results); } else pump();
         };
         p.w.addEventListener('message', onMsg);
-        p.w.postMessage({ id, sysJSON: init.sysJSON, surfaceList: init.surfaceList, sysHash: init.sysHash, mode: init.mode, nGrid: init.nGrid, wavelengths: init.wavelengths, nu: init.nu, dz: init.dz, fno: init.fno, field: job.field, vigCoef: job.vigCoef });
+        p.w.postMessage({ id, ...common, ...job });
       }
     };
     pump();
   });
 }
-
 function _getRef(s0, fno, lamPri, dz) {
   const key = (s0 || 0).toFixed(6) + '|' + (fno || 0).toFixed(5) + '|' + (lamPri || 0).toFixed(6) + '|' + dz[0].toFixed(4) + '|' + dz[dz.length - 1].toFixed(4) + '|' + dz.length;
   if (_mtfRefKeys.key === key) return _mtfRefKeys.arr;
@@ -1266,21 +1264,56 @@ async function _updateMtfFocusNow() {
   const sig = (() => { try { return JSON.stringify(sys.toJSON()); } catch (e) { return 'nosig'; } })();
   const wlsJob = wlList.map(w => ({ nm: w.nm, weight: w.weight ?? 1 }));
 
-  let sets = null;
-  if (_focusPoolOK()) {
-    const init = { sysJSON: sys.toJSON(), surfaceList, sysHash: _hashStr(sig), mode, nGrid: 64, wavelengths: wlsJob, nu: nuEval, dz, fno };
-    const jobs = fields.map((fv, fi) => ({ field: +fv, vigCoef: vigs ? vigs[fi] : null }));
-    try {
-      sets = await _serializeFocus(() => (gen === _mtfGen) ? _runFocusWorkers(init, jobs) : Promise.resolve(null));
-    } catch (e) { sets = null; }
-    if (gen !== _mtfGen) return;                        // 已被更新的请求取代，丢弃
-  }
-  if (!sets) sets = _computeSetsSync({ mode, fields, wlList, vigs, nu: nuEval, dz, fno, nGrid: 64, sig });
-  if (gen !== _mtfGen) return;
-
   const s0 = nuC > 0 ? Math.min(0.999, nuEval / nuC) : 0;
-  const ref = _getRef(s0, fno, lamPri, dz);
-  renderMtfFocusSVG(mtfMain, { dz, sets, ref, nuEval, nm: pri.nm || 587.56, fno, nuC, mode, unit, toUm, wlLabel });
+  const N_COARSE = 13, N_FINE = 17;
+  const dzC = []; for (let k = 0; k < N_COARSE; k++) dzC.push(-rangeUm + 2 * rangeUm * k / (N_COARSE - 1));
+  const common = { sysJSON: sys.toJSON(), surfaceList, sysHash: _hashStr(sig), mode, nGrid: 64, wavelengths: wlsJob, nu: nuEval, fno };
+  const fieldJobs = (arr) => fields.map((fv, fi) => ({ kind: 'focus', field: +fv, vigCoef: vigs ? vigs[fi] : null, dz: arr }));
+
+  let sets = null, dzAll = null, ref = null;
+  if (_focusPoolOK()) {
+    try {
+      const out = await _serializeFocus(async () => {
+        if (gen !== _mtfGen) return null;
+        const resC = await _runPool(common, fieldJobs(dzC));
+        if (!resC) return null;
+        let bestI = 0, bestV = -1;                                   // 粗扫峰值：各视场 T 之和最大
+        for (let k = 0; k < dzC.length; k++) { let sum = 0; for (let fi = 0; fi < fields.length; fi++) { const r = resC[fi]; if (r && r.ok) sum += r.T[k]; } if (sum > bestV) { bestV = sum; bestI = k; } }
+        const step = 2 * rangeUm / (N_COARSE - 1);
+        let lo = Math.max(-rangeUm, dzC[bestI] - step), hi = Math.min(rangeUm, dzC[bestI] + step);
+        if (!(hi > lo)) { lo = dzC[bestI] - step; hi = dzC[bestI] + step; }
+        const dzF = []; for (let k = 0; k < N_FINE; k++) dzF.push(lo + (hi - lo) * k / (N_FINE - 1));
+        const resF = await _runPool(common, fieldJobs(dzF));
+        if (!resF) return null;
+        const tag = [];                                              // 粗点 ∪ 细点（细点集中在峰值附近），按 z 排序
+        dzC.forEach((z, i) => tag.push({ z, ph: 0, i }));
+        dzF.forEach((z, i) => tag.push({ z, ph: 1, i }));
+        tag.sort((a, b) => a.z - b.z);
+        const dzA = tag.map(t => t.z);
+        const setsA = fields.map((fv, fi) => {
+          const c = resC[fi], f2 = resF[fi];
+          const ok = !!(c && c.ok && f2 && f2.ok);
+          const gT = (t) => t.ph === 0 ? ((c && c.ok) ? c.T[t.i] : 0) : ((f2 && f2.ok) ? f2.T[t.i] : 0);
+          const gS = (t) => t.ph === 0 ? ((c && c.ok) ? c.S[t.i] : 0) : ((f2 && f2.ok) ? f2.S[t.i] : 0);
+          return { field: +fv, ok, T: tag.map(gT), S: tag.map(gS) };
+        });
+        const w20 = dzA.map(z => defocusWaves(z / 1000, fno, lamPri));
+        const rr = await _runPool(common, [{ kind: 'ref', s0, N: 128, R: 31, w20 }]);
+        const refA = (rr && rr[0] && rr[0].ok) ? rr[0].arr : null;
+        return { sets: setsA, dz: dzA, ref: refA };
+      });
+      if (gen !== _mtfGen) return;
+      if (out) { sets = out.sets; dzAll = out.dz; ref = out.ref; }
+    } catch (e) { sets = null; }
+  }
+  if (!sets) {
+    dzAll = dz;                                                     // 回退：均匀 41 点（同步）
+    sets = _computeSetsSync({ mode, fields, wlList, vigs, nu: nuEval, dz: dzAll, fno, nGrid: 64, sig });
+    ref = _getRef(s0, fno, lamPri, dzAll);
+  }
+  if (gen !== _mtfGen) return;
+  if (ref == null) ref = _getRef(s0, fno, lamPri, dzAll);
+  renderMtfFocusSVG(mtfMain, { dz: dzAll, sets, ref, nuEval, nm: pri.nm || 587.56, fno, nuC, mode, unit, toUm, wlLabel });
 }
 function renderMtfFocusSVG(el, d) {
   const W = 660, H = 380, ml = 56, mr = 24, mt = 40, mb = 92;
