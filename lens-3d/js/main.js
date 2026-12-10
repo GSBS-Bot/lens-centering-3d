@@ -5,7 +5,7 @@ import { System, demoSingleElement, DEMO_LENSES, ELEMENTS } from './model.js?v=0
 import { buildSystemGroup, buildSurfaceMarker, renderLayoutSVG, layoutBadge, setTheme3D } from './geom.js?v=1.1.8';
 import { LDM } from './ldm.js?v=0.8.4';
 import { importFile, importFriendJson, exportZmx } from './import.js?v=1.4.3';
-import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus } from './trace.js?v=1.5.18';
+import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus } from './trace.js?v=1.5.25';
 import { geometricOTFComplex, diffractionLimit, sampleOtfComplex, otfFromPupil, otfFromOpd, throughFocusFromPupil, throughFocusMultiColor, throughFocusMTF, defocusWaves } from './mtf.js?v=1.5.19';
 
 const STATUS = document.querySelector('.status');
@@ -622,7 +622,7 @@ function renderSpotSVG(el, spots, wlList, win, primaryNm, airyR) {
       .sort((a, b) => (a.gi === priIdx ? 1 : 0) - (b.gi === priIdx ? 1 : 0));
     for (const { gr, gi } of order) for (const p of gr.points)
       g.push(`<circle cx="${(cX + (p[0] - s.cx) * sc).toFixed(2)}" cy="${(cY - (p[1] - s.cy) * sc).toFixed(2)}" r="1.0" fill="${adaptHexStr(gr.color)}" opacity="${gi === priIdx ? 1 : 0.75}"/>`);
-    g.push(`<circle cx="${cX}" cy="${cY}" r="1.6" fill="#4cc2ff"/>`);
+    g.push(`<circle cx="${cX}" cy="${cY}" r="0" fill="none"/>`);
     if (airyR > 0) g.push(`<circle cx="${cX}" cy="${cY}" r="${(airyR * sc).toFixed(2)}" fill="none" stroke="#3ddc97" stroke-width="1" stroke-dasharray="3 2" opacity=".8"/>`);
     // 左侧比例尺(窗口半宽 wn=win, 标注盒宽 2*win, μm)
     const sbX = px - 4;
@@ -675,7 +675,7 @@ function updateAber() {
     }));
     renderAberFanSVG(aberMain, fans, wlList, mode, pri.nm);
   } else if (type === 'lsa') {
-    const res = longitudinalAberration(sys, surfaceList, { lambdas: wlList, nGrid });
+    const res = longitudinalAberration(sys, surfaceList, { lambdas: wlList, nGrid: Math.max(41, nGrid) });
     renderAberLsaSVG(aberMain, res, pri.nm);
   } else {
     // 场曲/畸变：0→最大视场均匀采样（否则只有设计视场几个点，曲线是折线）
@@ -977,7 +977,7 @@ function renderIllumSVG(el, res, designFields, mode, nm) {
     g.push(`<polyline points="${items.map(o => `${xs(o.field).toFixed(1)},${ys(o.cos4).toFixed(1)}`).join(' ')}" fill="none" stroke="#6D7B86" stroke-width="1.2" stroke-dasharray="4 3" opacity=".9"/>`);
     g.push(`<polyline points="${items.map(o => `${xs(o.field).toFixed(1)},${ys(o.RI).toFixed(1)}`).join(' ')}" fill="none" stroke="#4cc2ff" stroke-width="2"/>`);
   }
-  for (const o of items) g.push(`<circle cx="${xs(o.field).toFixed(1)}" cy="${ys(o.RI).toFixed(1)}" r="1.6" fill="#4cc2ff"/>`);
+  for (const o of items) g.push(`<circle cx="${xs(o.field).toFixed(1)}" cy="${ys(o.RI).toFixed(1)}" r="0" fill="none"/>`);
   for (const f of designFields) {
     const o = nearest(items, Math.abs(+f));
     if (o) g.push(`<circle cx="${xs(o.field).toFixed(1)}" cy="${ys(o.RI).toFixed(1)}" r="3.4" fill="none" stroke="#3ddc97" stroke-width="1.3"/>`);
@@ -1142,7 +1142,7 @@ function renderMtfSVG(el, d) {
 // ---- P0b：MTF 离焦曲线（真实波前瞳函数 + 离焦相位扫描）----
 // ---------- 离焦 MTF 加速：B(缓存) + C(Worker 并行) ----------
 const _USE_WORKERS = true;
-const _FOCUS_VER = '1.5.23';
+const _FOCUS_VER = '1.5.25';
 let _mtfGen = 0;
 let _focusPool = null;
 let _focusCores = 0;

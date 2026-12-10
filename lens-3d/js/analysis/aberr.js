@@ -127,6 +127,7 @@ export function longitudinalAberration(sys, surfaceList, cfg = {}) {
     const pts = [];
     for (let k = 0; k < N; k++) {
       const p = -1 + 2 * k / (N - 1);
+      if (Math.abs(p) < 1e-9) continue;                 // ρ=0 单独补
       let P0, D0;
       if (finite) {
         const dy = p * epd / 2 - param, dz = zEP - zObj;
@@ -136,16 +137,22 @@ export function longitudinalAberration(sys, surfaceList, cfg = {}) {
         P0 = [0, param + p * epd / 2, zStart]; D0 = [0, Math.sin(ang), Math.cos(ang)];
       }
       let lsa = null;
-      if (Math.abs(p) < 1e-9) {
-        lsa = zParax - zImg;            // 轴上：近轴焦点(相对像面)，补 ρ=0 端点(友站同法)
-      } else {
-        const tr = traceRay3(sys, surfaceList, P0, D0, L, true);
-        if (tr.ok && tr.lastHit && tr.dir && Math.abs(tr.dir[1]) > 1e-12) {
-          const zc = tr.lastHit[2] - tr.lastHit[1] * tr.dir[2] / tr.dir[1];
-          if (isFinite(zc)) lsa = zc - zImg;   // 友站口径：相对像面
-        }
+      const tr = traceRay3(sys, surfaceList, P0, D0, L, true);
+      if (tr.ok && tr.lastHit && tr.dir && Math.abs(tr.dir[1]) > 1e-12) {
+        const zc = tr.lastHit[2] - tr.lastHit[1] * tr.dir[2] / tr.dir[1];
+        if (isFinite(zc)) lsa = zc - zImg;
       }
       pts.push({ p, h: p * epd / 2, lsa });
+    }
+    pts.push({ p: 0, h: 0, lsa: zParax - zImg });        // ρ=0 = 解析近轴焦点(相对像面)：真实 LSA(0)，避免中心塌陷
+    pts.sort((a, b) => a.p - b.p);
+    // 轻度平滑去毛刺（3 点 [1,2,1]/4，保留端点/null；此时已含中心点，邻域正确）
+    const srcL = pts.map(q => q.lsa);
+    for (let i = 1; i < pts.length - 1; i++) {
+      if (Math.abs(pts[i].p) < 1e-9) continue;   // 保留中心解析峰值，不被平滑拉低
+      const a = srcL[i - 1], b = srcL[i], c = srcL[i + 1];
+      if (a == null || b == null || c == null) continue;
+      pts[i].lsa = 0.25 * a + 0.5 * b + 0.25 * c;
     }
     return { nm: wl.nm, color: wl.color, ok: pts.some(q => q.lsa != null), zParax, pts };
   });

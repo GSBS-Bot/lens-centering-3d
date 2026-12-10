@@ -3,7 +3,7 @@
 //   kind='wv'  ：追一条波长在某视场的波前(OPD)，返回复瞳 + 参考球心(cx,cy)。refX/refY 由主线程传入（首波长的球心）。
 //   kind='ref' ：衍射极限参考曲线 throughFocusMTF（纯数学，无追迹）。
 import { System } from './model.js?v=1.5.19';
-import { traceWavefront } from './trace.js?v=1.5.19';
+import { traceWavefront } from './trace.js?v=1.5.25';
 import { throughFocusMTF } from './mtf.js?v=1.5.19';
 
 const _sysCache = new Map();     // sysHash -> System

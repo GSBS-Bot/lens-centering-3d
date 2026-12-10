@@ -12,7 +12,7 @@
     // 版本自检：CDN/浏览器可能缓存 HTML（max-age=600）。拉取 version.txt（禁缓存），
     // 若与内置版本不同则用 appv 参数强制重新加载 HTML，避免看到旧版。
     (function () {
-      var APP = '1.5.24';
+      var APP = '1.5.25';
       try {
         fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })
           .then(function (r) { return r.ok ? r.text() : ''; })
@@ -112,8 +112,8 @@
           </div>
           <div id="illumView" class="spotView">
             <div class="spot-ctrl">
-              <label title="入瞳内采样网格密度(圆内)">网格 <input id="illumGrid" type="number" value="15" min="5" max="41" step="2"></label>
-              <label title="沿视场均匀取的点数">视场点 <input id="illumN" type="number" value="13" min="3" max="41" step="2"></label>
+              <label title="入瞳内采样网格密度(圆内)">网格 <input id="illumGrid" type="number" value="31" min="5" max="41" step="2"></label>
+              <label title="沿视场均匀取的点数">视场点 <input id="illumN" type="number" value="21" min="3" max="41" step="2"></label>
               <label title="用哪个波长(相对照度通常看主波长)">波长 <select id="illumWavelength"><option value="primary">主波长</option></select></label>
             </div>
             <div class="plotWrap"><svg id="illumMain"></svg></div>
@@ -178,6 +178,6 @@
       </section>
     </main>
   </div>
-  <script type="module" src="js/main.js?v=1.5.24"></script>
+  <script type="module" src="js/main.js?v=1.5.25"></script>
 </body>
 </html>

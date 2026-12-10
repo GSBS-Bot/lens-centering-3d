@@ -59,11 +59,22 @@ export function traceIllumination(sys, surfaceList, cfg = {}) {
     }
     const V = nTot ? nPass / nTot : 0;
     const cos4 = Math.pow(Math.cos(thetaDeg * Math.PI / 180), 4);
-    items.push({ field: +fv, ok: true, V, cos4, nTot, nPass, theta: thetaDeg, raw: V * cos4 });
+    items.push({ field: +fv, ok: true, V, cos4, nTot, nPass, theta: thetaDeg });
   }
+  // 平滑通过率 V：去掉"整数采样"造成的台阶/凸点（两端保留，2 次 [1,2,1]/4）
+  for (let pass = 0; pass < 2; pass++) {
+    const src = items.map(o => (o.ok ? o.V : null));
+    for (let i = 1; i < items.length - 1; i++) {
+      if (!items[i].ok) continue;
+      const a = src[i - 1], b = src[i], c = src[i + 1];
+      if (a == null || c == null) continue;
+      items[i].V = 0.25 * a + 0.5 * b + 0.25 * c;
+    }
+  }
+  for (const o of items) if (o.ok) o.raw = o.V * o.cos4;
   let ref = 1;
   const onAx = items.find(o => o.ok && Math.abs(o.field) < 1e-9);
   if (onAx && onAx.raw > 0) ref = onAx.raw;
-  for (const o of items) if (o.ok) o.RI = o.raw / ref;
+  for (const o of items) if (o.ok) o.RI = Math.min(1, o.raw / ref);
   return { mode, fields: list, items, ref };
 }
