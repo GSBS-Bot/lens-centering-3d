@@ -12,7 +12,7 @@
     // 版本自检：CDN/浏览器可能缓存 HTML（max-age=600）。拉取 version.txt（禁缓存），
     // 若与内置版本不同则用 appv 参数强制重新加载 HTML，避免看到旧版。
     (function () {
-      var APP = '3.0.15';
+      var APP = '3.0.16';
       try {
         fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })
           .then(function (r) { return r.ok ? r.text() : ''; })
@@ -56,7 +56,6 @@
       <div class="modbar">
         <button class="modchip" type="button" data-target="modField">视场</button>
         <button class="modchip" type="button" data-target="modWl">波长</button>
-        <span id="fieldVig" class="vig">未追迹</span>
 
         <div class="fieldbar mod-pop" id="modField">
           <div class="mod-pop-head"><span>视场 / 权重</span><button type="button" class="mod-close" title="关闭">✕</button></div>
@@ -70,14 +69,6 @@
                 <option value="height">像高 mm</option>
               </select>
             </label>
-            <label title="每个视场的光线数(入瞳内,上取奇数)">光线数
-              <input id="npupil" type="number" value="15" min="1" max="33" step="2">
-            </label>
-            <label title="像方工作F/#：入瞳直径=|EFL|/F#">工作F数
-              <input id="wfn" type="number" value="8" placeholder="空=由光阑定" min="0.5" step="0.1">
-            </label>
-            <button id="autoVig" type="button" title="按净口径/半孔径自动计算逐视场渐晕(被渐晕光线不显示)">自动渐晕</button>
-            <button id="refreshBtn" type="button" title="一键刷新：表格/2D/3D/当前图表(点列图/相对照度/MTF) 全部重渲染">刷新</button>
           </div>
           <div id="fldtable" class="wl-table"></div>
           <input id="fvals" type="hidden">
@@ -93,6 +84,18 @@
           <div id="wltable" class="wl-table"></div>
           <div class="wl-note">●主波长用于 EFL/F#·像高；权重用于后续 MTF/点列平均；按波长分色展示</div>
         </div>
+      </div>
+
+      <div class="fieldbar sysbar" id="sysBar">
+        <label title="每个视场的光线数(入瞳内,上取奇数)">光线数
+          <input id="npupil" type="number" value="15" min="1" max="33" step="2">
+        </label>
+        <label title="像方工作F/#：入瞳直径=|EFL|/F#">工作F数
+          <input id="wfn" type="number" value="8" placeholder="空=由光阑定" min="0.5" step="0.1">
+        </label>
+        <button id="autoVig" type="button" title="按净口径/半孔径自动计算逐视场渐晕(被渐晕光线不显示)">自动渐晕</button>
+        <button id="refreshBtn" type="button" title="一键刷新：表格/2D/3D/当前图表(点列图/相对照度/MTF) 全部重渲染">刷新</button>
+        <span id="fieldVig" class="vig">未追迹</span>
       </div>
 
       <div class="comp-panel" id="compPanel">
