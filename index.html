@@ -72,6 +72,8 @@
     <span id="busuanzi_container_site_uv">访客 <b id="busuanzi_value_site_uv">–</b> 人</span>
     <span class="sep">·</span>
     <span id="busuanzi_container_site_pv">浏览 <b id="busuanzi_value_site_pv">–</b> 次</span>
+    <span class="sep">·</span>
+    <span id="siteLast">最近刷新 —</span>
   </div>
   <div class="grid">
     <a class="card" href="./lens-3d/">
@@ -171,16 +173,36 @@
     </div>
   </div>
 </div>
-<script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js" onerror="document.getElementById('siteStats')&&(document.getElementById('siteStats').style.display='none')"></script>
+<script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
 <script>
 (function () {
-  function hide() { var s = document.getElementById('siteStats'); if (s) s.style.display = 'none'; }
-  function val(id) { var e = document.getElementById(id); return e ? (e.textContent || '').trim() : ''; }
-  function bad(v) { return !v || v === '\u2014' || v === '\u2013' || v === '-'; }
-  setTimeout(function () {
-    var uv = val('busuanzi_value_site_uv'), pv = val('busuanzi_value_site_pv');
-    if (bad(uv) && bad(pv)) hide();
-  }, 4000);
+  var KEY = 'lens3d_stats_v1';
+  var lastEl = document.getElementById('siteLast');
+  var uvEl = document.getElementById('busuanzi_value_site_uv');
+  var pvEl = document.getElementById('busuanzi_value_site_pv');
+  function fmt(ts) { var d = new Date(ts); function p(n){return (n<10?'0':'')+n;} return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds()); }
+  function isNum(v) { return /^[0-9]+$/.test((v || '').trim()); }
+  var memo = null; try { memo = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+  if (memo) {
+    if (memo.uv != null && uvEl) uvEl.textContent = memo.uv;
+    if (memo.pv != null && pvEl) pvEl.textContent = memo.pv;
+    if (lastEl && memo.ts) lastEl.textContent = '最近刷新 ' + fmt(memo.ts);
+  }
+  function tryRead() {
+    var uv = uvEl ? uvEl.textContent.trim() : '';
+    var pv = pvEl ? pvEl.textContent.trim() : '';
+    if (isNum(uv) && isNum(pv)) {
+      var ts = Date.now();
+      try { localStorage.setItem(KEY, JSON.stringify({ uv: uv, pv: pv, ts: ts })); } catch (e) {}
+      if (lastEl) lastEl.textContent = '最近刷新 ' + fmt(ts);
+      return true;
+    }
+    return false;
+  }
+  if (!tryRead()) {
+    var n = 0;
+    var t = setInterval(function () { if (tryRead() || ++n > 40) clearInterval(t); }, 500);
+  }
 })();
 </script>
 </body>
