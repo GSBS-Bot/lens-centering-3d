@@ -5,7 +5,7 @@ import { System, demoSingleElement, DEMO_LENSES, ELEMENTS } from './model.js?v=0
 import { buildSystemGroup, buildSurfaceMarker, renderLayoutSVG, layoutBadge, setTheme3D } from './geom.js?v=1.1.8';
 import { LDM } from './ldm.js?v=0.8.4';
 import { importFile, importFriendJson, exportZmx } from './import.js?v=1.5.29';
-import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus, toleranceAnalysis, summarize, objectDistanceFocus } from './trace.js?v=1.5.41';
+import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus, toleranceAnalysis, summarize } from './trace.js?v=1.5.41';
 import { geometricOTFComplex, diffractionLimit, sampleOtfComplex, otfFromPupil, otfFromOpd, throughFocusFromPupil, throughFocusMultiColor, throughFocusMTF, defocusWaves } from './mtf.js?v=1.5.19';
 
 const STATUS = document.querySelector('.status');
@@ -66,12 +66,6 @@ let COMP = [];
 const compCount = document.getElementById('compCount');
 const compRows = document.getElementById('compRows');
 const compAdd = document.getElementById('compAdd');
-const compChart = document.getElementById('compChart');
-const sweepFrom = document.getElementById('sweepFrom');
-const sweepTo = document.getElementById('sweepTo');
-const sweepN = document.getElementById('sweepN');
-const sweepBtn = document.getElementById('sweepBtn');
-const sweepStatus = document.getElementById('sweepStatus');
 const tolComp = document.getElementById('tolComp');
 const tolCompA = document.getElementById('tolCompA');
 const tolCompB = document.getElementById('tolCompB');
@@ -297,7 +291,13 @@ function layoutApply() {
   if (r) r.setAttribute('transform', `translate(${layout.tx} ${layout.ty}) scale(${layout.scale})`);
 }
 let selectedSurface = null;   // 当前选中的面（供 2D 高亮）
+let _layoutRAF = 0;
 function renderLayout2D() {
+  if (_layoutRAF) return;
+  const raf = (typeof requestAnimationFrame === 'function') ? requestAnimationFrame : (cb => setTimeout(cb, 0));
+  _layoutRAF = raf(() => { _layoutRAF = 0; renderLayout2DNow(); });
+}
+function renderLayout2DNow() {
   if (!surfaceList || !surfaceList.length) return;   // 系统尚未构建
   layout.scale = 1; layout.tx = 0; layout.ty = 0;   // 每次重建回到自适应
   renderLayoutSVG(layout2dEl, sys, surfaceList, {
@@ -776,62 +776,6 @@ function statOf(arr) {
   const std = Math.sqrt(c.reduce((a, b) => a + (b - mean) * (b - mean), 0) / c.length);
   return { meanUm: mean, stdUm: std, maxAbsUm: Math.max.apply(null, c.map(v => Math.abs(v))) };
 }
-let _sweepGen = 0;
-function runSweep() {
-  const gen = ++_sweepGen;
-  const bl = parseFields(fvalsEl ? fvalsEl.value : ''); const fields = bl.length ? bl : [0];
-  const wlAll = activeLambdas().lambdas;
-  const cfg = {
-    mode: fmodeEl ? fmodeEl.value : 'angle', nGrid: 9,
-    lambdas: wlAll.map(w => ({ nm: w.nm, weight: w.weight == null ? 1 : w.weight })),
-    vigCoefs: vigForFields(fields), compensators: COMP.slice(),
-    objStart: parseFloat(sweepFrom ? sweepFrom.value : '1000') || 1000,
-    objEnd: parseFloat(sweepTo ? sweepTo.value : '5000') || 5000,
-    objSteps: Math.max(2, Math.min(41, parseInt(sweepN ? sweepN.value : '9', 10) || 9))
-  };
-  if (sweepStatus) sweepStatus.textContent = '扫描中…';
-  renderCompChart(null);
-  const sync = () => { try { return objectDistanceFocus(sys, fields, cfg); } catch (e) { return null; } };
-  const done = (r) => { if (gen !== _sweepGen) return; if (sweepStatus) sweepStatus.textContent = r ? '' : '扫描失败'; renderCompChart(r); };
-  if (!_tolPoolOK()) { done(sync()); return; }
-  (async () => {
-    try {
-      const res = await _runTolPool(1, { sysJSON: sys.toJSON() }, [{ kind: 'sweep', fields, cfg }]);
-      if (gen !== _sweepGen) return;
-      const r = (res && res[0] && res[0].ok) ? res[0].sweep : null;
-      done(r || sync());
-    } catch (e) { done(null); }
-  })();
-}
-function renderCompChart(r) {
-  const el = compChart; if (!el) return;
-  if (el.parentElement) el.parentElement.classList.toggle('on', !!(r && r.obj && r.obj.length > 1));
-  const W = 520, H = 180, ml = 46, mr = 16, mt = 20, mb = 34;
-  el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-  if (!r || !r.obj || r.obj.length < 2) { el.innerHTML = '<text x="' + (W / 2) + '" y="' + (H / 2) + '" text-anchor="middle" fill="#9caab4" font-size="12" font-family="ui-monospace,monospace">变物距对焦：点“扫描”</text>'; return; }
-  const g = [];
-  const xs = (d) => ml + (d - r.obj[0]) / ((r.obj[r.obj.length - 1] - r.obj[0]) || 1) * (W - ml - mr);
-  let ymin = 1e30, ymax = -1e30;
-  r.perComp.forEach((arr) => arr.forEach((v) => { if (isFinite(v)) { if (v < ymin) ymin = v; if (v > ymax) ymax = v; } }));
-  if (!(ymax > ymin)) { ymin = -0.5; ymax = 0.5; }
-  const pad = (ymax - ymin) * 0.1 + 1e-6; ymin -= pad; ymax += pad;
-  const ys = (v) => mt + (1 - (v - ymin) / ((ymax - ymin) || 1)) * (H - mt - mb);
-  let rmax = 1; r.rms.forEach((v) => { if (isFinite(v) && v > rmax) rmax = v; });
-  const yr = (v) => mt + (1 - v / rmax) * (H - mt - mb);
-  g.push('<line x1="' + ml + '" y1="' + (H - mb) + '" x2="' + (W - mr) + '" y2="' + (H - mb) + '" stroke="#4F7D89"/>');
-  g.push('<line x1="' + ml + '" y1="' + mt + '" x2="' + ml + '" y2="' + (H - mb) + '" stroke="#4F7D89"/>');
-  g.push('<text x="' + ((ml + W - mr) / 2) + '" y="' + (H - 8) + '" text-anchor="middle" fill="#9caab4" font-size="10" font-family="ui-monospace,monospace">物距 (mm)</text>');
-  g.push('<text x="6" y="12" fill="#9caab4" font-size="9.5" font-family="ui-monospace,monospace">补偿行程(mm)</text>');
-  g.push('<text x="' + (W - mr) + '" y="12" text-anchor="end" fill="#6D7B86" font-size="9.5" font-family="ui-monospace,monospace">虚线=RMS(µm)</text>');
-  const cols = ['#4cc2ff', '#ffb021', '#3ddc97', '#b388ff', '#ff7a9c'];
-  r.perComp.forEach((arr, j) => {
-    const pts = arr.map((v, k) => xs(r.obj[k]).toFixed(1) + ',' + ys(v).toFixed(1)).join(' ');
-    if (arr.length >= 2) g.push('<polyline points="' + pts + '" fill="none" stroke="' + cols[j % cols.length] + '" stroke-width="1.8"/>');
-  });
-  const rp = r.rms.map((v, k) => (v == null ? '' : (xs(r.obj[k]).toFixed(1) + ',' + yr(v).toFixed(1)))).filter(Boolean).join(' ');
-  if (rp) g.push('<polyline points="' + rp + '" fill="none" stroke="#6D7B86" stroke-width="1.3" stroke-dasharray="4 3"/>');
-  el.innerHTML = g.join('');
-}
 function renderTolSVG(el, res) {
   if (!el) return;
   const W = 1000, H = 520; el.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -992,8 +936,12 @@ function renderSpotSVG(el, spots, wlList, win, primaryNm, airyR) {
     const priIdx = Math.max(0, s.groups.findIndex(gr => Math.abs(gr.nm - primaryNm) < 1e-6));
     const order = s.groups.map((gr, gi) => ({ gr, gi }))
       .sort((a, b) => (a.gi === priIdx ? 1 : 0) - (b.gi === priIdx ? 1 : 0));
-    for (const { gr, gi } of order) for (const p of gr.points)
-      g.push(`<circle cx="${(cX + (p[0] - s.cx) * sc).toFixed(2)}" cy="${(cY - (p[1] - s.cy) * sc).toFixed(2)}" r="1.0" fill="${adaptHexStr(gr.color)}" opacity="${gi === priIdx ? 1 : 0.75}"/>`);
+    for (const { gr, gi } of order) {
+      if (!gr.points || !gr.points.length) continue;
+      let d = '';
+      for (const p of gr.points) d += `M${(cX + (p[0] - s.cx) * sc).toFixed(2)} ${(cY - (p[1] - s.cy) * sc).toFixed(2)}h0`;
+      g.push(`<path d="${d}" fill="none" stroke="${adaptHexStr(gr.color)}" stroke-width="2" stroke-linecap="round" opacity="${gi === priIdx ? 1 : 0.75}"/>`);
+    }
     g.push(`<circle cx="${cX}" cy="${cY}" r="0" fill="none"/>`);
     if (airyR > 0) g.push(`<circle cx="${cX}" cy="${cY}" r="${(airyR * sc).toFixed(2)}" fill="none" stroke="#3ddc97" stroke-width="1" stroke-dasharray="3 2" opacity=".8"/>`);
     g.push('</g>');
@@ -2086,7 +2034,6 @@ if (tabAber) tabAber.addEventListener('click', () => { populateAberSelects(); se
 if (tabTol) tabTol.addEventListener('click', () => { populateTolSelects(); setPanelTab('tol'); });
 if (tolRunBtn) tolRunBtn.addEventListener('click', () => updateTol());
 if (compAdd) compAdd.addEventListener('click', addComp);
-if (sweepBtn) sweepBtn.addEventListener('click', runSweep);
 renderCompPanel();
 for (const b of document.querySelectorAll('.modchip')) {
   b.addEventListener('click', () => {
