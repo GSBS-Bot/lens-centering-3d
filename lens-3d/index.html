@@ -7,12 +7,12 @@
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <title>镜头数据编辑器</title>
-  <link rel="stylesheet" href="css/style.css?v=1.5.37">
+  <link rel="stylesheet" href="css/style.css?v=1.5.38">
   <script>
     // 版本自检：CDN/浏览器可能缓存 HTML（max-age=600）。拉取 version.txt（禁缓存），
     // 若与内置版本不同则用 appv 参数强制重新加载 HTML，避免看到旧版。
     (function () {
-      var APP = '3.0.10';
+      var APP = '3.0.11';
       try {
         fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })
           .then(function (r) { return r.ok ? r.text() : ''; })
@@ -59,24 +59,28 @@
         <span id="fieldVig" class="vig">未追迹</span>
 
         <div class="fieldbar mod-pop" id="modField">
-          <div class="mod-pop-head"><span>视场 / 光线</span><button type="button" class="mod-close" title="关闭">✕</button></div>
-          <label title="Zemax 视场=半视场角(半FOV)。全视场=2×半视场角。如半视场20°=全视场40°。">视场模式
-            <select id="fmode">
-              <option value="angle" selected>半视场角 °</option>
-              <option value="height">像高 mm</option>
-            </select>
-          </label>
-          <label title="逗号分隔多视场（半视场角° 或 像高mm，按读取的文件值）">值
-            <input id="fvals" type="text" value="0" spellcheck="false">
-          </label>
-          <label title="每个视场的光线数(入瞳内,上取奇数)">光线数
-            <input id="npupil" type="number" value="15" min="1" max="33" step="2">
-          </label>
-          <label title="像方工作F/#：入瞳直径=|EFL|/F#">工作F数
-            <input id="wfn" type="number" value="8" placeholder="空=由光阑定" min="0.5" step="0.1">
-          </label>
-          <button id="autoVig" type="button" title="按净口径/半孔径自动计算逐视场渐晕(被渐晕光线不显示)">自动渐晕</button>
-          <button id="refreshBtn" type="button" title="一键刷新：表格/2D/3D/当前图表(点列图/相对照度/MTF) 全部重渲染">刷新</button>
+          <div class="mod-pop-head"><span>视场 / 权重</span><button type="button" class="mod-close" title="关闭">✕</button></div>
+          <div class="wl-head fld-tools">
+            <button id="fldAdd" type="button">＋ 添加</button>
+            <button id="fldOnly" type="button" title="只保留主视场">仅主</button>
+            <span class="grow"></span>
+            <label title="Zemax 视场=半视场角(半FOV)。全视场=2×半视场角。如半视场20°=全视场40°。">模式
+              <select id="fmode">
+                <option value="angle" selected>半视场角 °</option>
+                <option value="height">像高 mm</option>
+              </select>
+            </label>
+            <label title="每个视场的光线数(入瞳内,上取奇数)">光线数
+              <input id="npupil" type="number" value="15" min="1" max="33" step="2">
+            </label>
+            <label title="像方工作F/#：入瞳直径=|EFL|/F#">工作F数
+              <input id="wfn" type="number" value="8" placeholder="空=由光阑定" min="0.5" step="0.1">
+            </label>
+            <button id="autoVig" type="button" title="按净口径/半孔径自动计算逐视场渐晕(被渐晕光线不显示)">自动渐晕</button>
+            <button id="refreshBtn" type="button" title="一键刷新：表格/2D/3D/当前图表(点列图/相对照度/MTF) 全部重渲染">刷新</button>
+          </div>
+          <div id="fldtable" class="wl-table"></div>
+          <input id="fvals" type="hidden">
         </div>
 
         <div class="wlbar mod-pop" id="modWl">
@@ -218,6 +222,6 @@
       </section>
     </main>
   </div>
-  <script type="module" src="js/main.js?v=1.5.41"></script>
+  <script type="module" src="js/main.js?v=1.5.42"></script>
 </body>
 </html>

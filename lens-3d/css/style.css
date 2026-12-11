@@ -203,6 +203,11 @@ select:hover { border-color: var(--accent); }
 .mod-close { background: transparent; color: var(--dim); border: none; cursor: pointer;
   font-size: 13px; line-height: 1; padding: 2px 4px; }
 .mod-close:hover { color: var(--warn); }
+.fieldbar.mod-pop.open { display: block; }
+.fld-tools { flex-wrap: wrap; }
+.fld-tools .grow { flex: 1; }
+.fld-tools label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.fieldbar .wl-table { width: 100%; }
 
 .btn { background: var(--accent); color: var(--accent-ink); border: none; border-radius: var(--r-md);
   padding: 7px 13px; font-weight: 600; cursor: pointer; transition: filter .12s; }

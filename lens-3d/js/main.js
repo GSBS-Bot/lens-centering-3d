@@ -108,11 +108,8 @@ function lensTextFromBuffer(buf) {
 // 载入系统后，把视场/模式/波长/工作F数同步到左侧面板
 let pendingAutoVig = false;   // 文件未给 F# → 置 1 并自动渐晕(得到按净口径的 F#)
 function applyPanelFromSys() {
-  if (fvalsEl) {
-    // 视场取自文件读取(sys.fields)；无则仅轴上(0)。不编造 0.707/满场。
-    const f = (sys.fields && sys.fields.length) ? sys.fields : [0];
-    fvalsEl.value = f.join(' ');
-  }
+  // 视场取自文件读取(sys.fields)；无则仅轴上(0)。不编造 0.707/满场。
+  syncFields(sys); renderFieldEditor(); writeFvals();
   if (fmodeEl) fmodeEl.value = (sys.fmode === 'height') ? 'height' : 'angle';
   // 工作F数：文件有 F# 用之；否则置 1 并标记自动渐晕
   const fno = sys.fno;
@@ -399,6 +396,63 @@ function syncWave(newSys) {
     : [{ nm: 587.56, weight: 1, color: '#ffb300' }];
   waveState = wl.map((w, i) => ({ nm: w.nm, weight: w.weight ?? 1, color: w.color || '', primary: i === newSys.primary }));
 }
+// ---- 视场编辑（与波长同款表格）与按视场配色 ----
+let fieldState = [];
+const fldTableEl = document.getElementById('fldtable');
+function fieldColorFor(i) {
+  const f = fieldState[i];
+  if (f && f.color && String(f.color).trim() !== '') return f.color;
+  const n = FIELDCOLS[((i % FIELDCOLS.length) + FIELDCOLS.length) % FIELDCOLS.length];
+  return '#' + (n >>> 0).toString(16).padStart(6, '0');
+}
+function syncFields(newSys) {
+  const fs = (newSys && newSys.fields && newSys.fields.length) ? newSys.fields : [0];
+  fieldState = fs.map((v, i) => ({ value: +v, weight: 1, color: '', primary: i === 0 }));
+}
+function writeFvals() { if (fvalsEl) fvalsEl.value = fieldState.map(f => f.value).join(' '); }
+function renderFieldEditor() {
+  if (!fldTableEl) return;
+  fldTableEl.innerHTML = fieldState.map((f, i) => `
+    <div class="wl-row">
+      <input type="radio" name="fldpri" data-i="${i}" ${f.primary ? 'checked' : ''} title="主视场">
+      <input data-i="${i}" data-k="value" value="${f.value}" spellcheck="false" title="视场值">
+      <input data-i="${i}" data-k="weight" type="number" step="0.1" min="0" value="${f.weight}" title="权重">
+      <span class="sw" style="background:${fieldColorFor(i)}"></span>
+      <input data-i="${i}" data-k="color" value="${f.color}" placeholder="空=自动" spellcheck="false" title="光线颜色(留空自动配色)">
+      <button class="del" data-i="${i}" data-act="del" title="删除">✕</button>
+    </div>`).join('');
+}
+function bindFieldEditor() {
+  if (!fldTableEl) return;
+  fldTableEl.addEventListener('input', e => {
+    const t = e.target; if (t.dataset.i == null || !t.dataset.k) return;
+    const i = +t.dataset.i, k = t.dataset.k;
+    if (k === 'weight') fieldState[i].weight = parseFloat(t.value || 0);
+    else if (k === 'value') fieldState[i].value = t.value;
+    else { fieldState[i][k] = t.value; const sw = t.parentElement && t.parentElement.querySelector('.sw'); if (sw) sw.style.background = fieldColorFor(i); }
+    writeFvals(); refreshField();
+  });
+  fldTableEl.addEventListener('change', e => {
+    const t = e.target;
+    if (t.name === 'fldpri' && t.dataset.i != null) {
+      const i = +t.dataset.i; fieldState.forEach((f, j) => f.primary = (j === i));
+      renderFieldEditor(); refreshField();
+    }
+  });
+  fldTableEl.addEventListener('click', e => {
+    const b = e.target.closest('.del'); if (!b) return;
+    fieldState.splice(+b.dataset.i, 1);
+    if (!fieldState.length) fieldState = [{ value: 0, weight: 1, color: '', primary: true }];
+    writeFvals(); renderFieldEditor(); refreshField();
+  });
+  const add = document.getElementById('fldAdd');
+  if (add) add.addEventListener('click', () => { fieldState.push({ value: 0, weight: 1, color: '', primary: false }); writeFvals(); renderFieldEditor(); refreshField(); });
+  const only = document.getElementById('fldOnly');
+  if (only) only.addEventListener('click', () => {
+    const f = fieldState.find(x => x.primary) || fieldState[0] || { value: 0, weight: 1, color: '' };
+    fieldState = [{ ...f, primary: true }]; writeFvals(); renderFieldEditor(); refreshField();
+  });
+}
 function parseFields(v) {
   return String(v || '').split(/[,;\s]+/).map(s => parseFloat(s)).filter(n => isFinite(n));
 }
@@ -434,20 +488,20 @@ function updateRays() {
       const geo = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])));
       const vigDim = tr.vignetted ? Math.max(0.1, 0.25) : alpha;
       rayGroup.add(new THREE.Line(geo, new THREE.LineBasicMaterial({
-        color: edge ? col : rayBaseColor, transparent: true,
+        color: col, transparent: true,
         opacity: edge ? Math.min(1, vigDim + 0.15) : vigDim * 0.6,
       })));
     };
-    for (const fd of fields) {
+    fields.forEach((fd, fi) => {
+      const col = adaptHexNum(cssToHex(fieldColorFor(fi)));
       for (const lam of fd.lams) {
-        const col = adaptHexNum(cssToHex(lam.color));
         for (const r of lam.rays) { nRay++; addLine(r, col, false, 0.5); }
         nSample += lam.nSample || 0;
         nVig += lam.nVig || 0;
         nTrace += lam.nTrace || 0;
         addLine(lam.chief, col, true, lam.primary ? 1.0 : 0.72);
       }
-    }
+    });
     vig = { nRay, nVig, nSample, nTrace, nField: fields.length };
     // 像面盘直径跟随视场(像高)：刚好包住各视场光线落点
     if (lensGroup) {
@@ -495,13 +549,13 @@ function updateRays() {
 // 把多视场光线收集成 2D 渲染用数组（按波长分色；从首面起，物方不显示）
 function collateFieldRays(fields) {
   const out = [];
-  for (const fd of fields) {
+  fields.forEach((fd, fi) => {
+    const c = adaptHexStr(fieldColorFor(fi));
     for (const lam of fd.lams) {
-      const c = adaptHexStr(lam.color || '#ffd633');
       if (lam.chief) { const pts = clipPts(lam.chief.pts); if (pts && pts.length >= 2) out.push({ pts, color: c, edge: true, alpha: lam.chief.vignetted ? 0.4 : 1.0 }); }
       for (const r of lam.rays) { const pts = clipPts(r.pts); if (pts && pts.length >= 2) out.push({ pts, color: c, alpha: r.vignetted ? 0.25 : 0.7, dash: r.vignetted ? '4 3' : null }); }
     }
-  }
+  });
   return out;
 }
 // 裁剪光线到首镜片前表面起（物方不显示）；无 frontZ 时不裁
@@ -1844,6 +1898,7 @@ function freshSys(value) {
   sys = typeof value === 'string' ? System.deserialize(value) : value;
   if (!(sys instanceof System)) sys = System.deserialize(sys);
   syncWave(sys); renderWaveEditor();
+  syncFields(sys); renderFieldEditor(); writeFvals();
 }
 
 async function rebuildScene(keepCamera = false) {
@@ -2158,6 +2213,7 @@ function runAutoVignette() {
 }
 if (autoVigBtn) autoVigBtn.addEventListener('click', runAutoVignette);
 bindWaveEditor();
+bindFieldEditor();
 
 importBtn.addEventListener('click', () => fileInput.click());
 // 导出当前 LDM 为 Zemax .zmx（视场=真实像高/角度、半口径固定=LDM值、孔径=当前工作F#）
