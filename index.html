@@ -68,7 +68,7 @@
 <div class="wrap">
   <h1>光学镜头模型3d可视化</h1>
   <div class="sub">浏览器端光学镜头 3D 可视化 · 纯前端零后端 &nbsp;<span class="badge">v3.0</span></div>
-  <div class="stats">
+  <div class="stats" id="siteStats">
     <span id="busuanzi_container_site_uv">访客 <b id="busuanzi_value_site_uv">–</b> 人</span>
     <span class="sep">·</span>
     <span id="busuanzi_container_site_pv">浏览 <b id="busuanzi_value_site_pv">–</b> 次</span>
@@ -171,6 +171,17 @@
     </div>
   </div>
 </div>
-<script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+<script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js" onerror="document.getElementById('siteStats')&&(document.getElementById('siteStats').style.display='none')"></script>
+<script>
+(function () {
+  function hide() { var s = document.getElementById('siteStats'); if (s) s.style.display = 'none'; }
+  function val(id) { var e = document.getElementById(id); return e ? (e.textContent || '').trim() : ''; }
+  function bad(v) { return !v || v === '\u2014' || v === '\u2013' || v === '-'; }
+  setTimeout(function () {
+    var uv = val('busuanzi_value_site_uv'), pv = val('busuanzi_value_site_pv');
+    if (bad(uv) && bad(pv)) hide();
+  }, 4000);
+})();
+</script>
 </body>
 </html>
