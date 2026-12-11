@@ -100,7 +100,7 @@ function setComp(sys, c, d) {
   if (c.type === 'group') { sys.surfaces[c.a - 1].thi = c.baseA + d; sys.surfaces[c.b].thi = c.baseB - d; }
   else { sys.surfaces[n - 2].thi = c.baseI + d; }
 }
-function solveComps(sys, fields, o, comps) {
+function solveComps(sys, fields, o, comps, keep) {
   if (!comps.length) return { m: merit(sys, buildSL(sys), fields, o), deltas: [] };
   captureComps(sys, comps);
   for (const c of comps) setComp(sys, c, 0);
@@ -124,7 +124,7 @@ function solveComps(sys, fields, o, comps) {
   }
   const m = evalM();
   const deltas = comps.map(c => c.delta);
-  for (const c of comps) setComp(sys, c, 0);
+  if (!keep) for (const c of comps) setComp(sys, c, 0);
   return { m: (m >= 1e29 ? null : m), deltas };
 }
 export function compStat(arr) {
@@ -273,6 +273,22 @@ export function objectDistanceFocus(sys, fields, cfg = {}) {
     for (let j = 0; j < cs.length; j++) out.perComp[j].push(r.deltas[j] * 1000);
   }
   return out;
+}
+
+// 对焦：按当前物距(物面厚度)求中心视场光斑最小的补偿器行程，并"保留"到 sys（直接移动镜组/像面）
+export function focusComps(sys, fields, cfg = {}) {
+  let ci = 0, cb = Infinity;
+  for (let i = 0; i < fields.length; i++) { const a = Math.abs(+fields[i] || 0); if (a < cb) { cb = a; ci = i; } }
+  const centerFields = [+fields[ci] || 0];
+  const o = opt(cfg); o.mode = cfg.mode || 'angle';
+  if (o.vigCoefs && o.vigCoefs.length) o.vigCoefs = [o.vigCoefs[ci] || null];
+  const comps = normalizedComps(sys, cfg);
+  if (!comps.length) {
+    const range = (cfg.imageRange != null && isFinite(cfg.imageRange) && cfg.imageRange > 0) ? +cfg.imageRange : 20;
+    comps.push({ type: 'image', range, delta: 0 });
+  }
+  const r = solveComps(sys, centerFields, o, comps, true);   // keep=true：把结果留在 sys 上
+  return { meritUm: (r.m == null ? null : r.m * 1000), deltas: r.deltas, compDesc: descComps(comps) };
 }
 
 export const __internal = { cloneSys, buildSL, rmsOf, merit, applyPerturb, restorePerturb, mulberry32, makeGauss };

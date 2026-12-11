@@ -12,7 +12,7 @@
     // 版本自检：CDN/浏览器可能缓存 HTML（max-age=600）。拉取 version.txt（禁缓存），
     // 若与内置版本不同则用 appv 参数强制重新加载 HTML，避免看到旧版。
     (function () {
-      var APP = '3.0.13';
+      var APP = '3.0.14';
       try {
         fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })
           .then(function (r) { return r.ok ? r.text() : ''; })
@@ -100,6 +100,7 @@
           <span class="comp-title">补偿器</span>
           <span id="compCount" class="badge">0</span>
           <span class="grow"></span>
+          <button id="compFocus" type="button" class="btn" title="按当前物距，用所选补偿器(移动镜组/像面)对焦，并重算渐晕、去掉超出像高的光线">对焦</button>
           <button id="compAdd" type="button" class="btn ghost">+ 添加</button>
         </div>
         <div id="compRows" class="comp-rows"></div>
@@ -213,6 +214,6 @@
       </section>
     </main>
   </div>
-  <script type="module" src="js/main.js?v=1.5.44"></script>
+  <script type="module" src="js/main.js?v=1.5.45"></script>
 </body>
 </html>

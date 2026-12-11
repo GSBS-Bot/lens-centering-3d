@@ -5,7 +5,7 @@ import { System, demoSingleElement, DEMO_LENSES, ELEMENTS } from './model.js?v=0
 import { buildSystemGroup, buildSurfaceMarker, renderLayoutSVG, layoutBadge, setTheme3D } from './geom.js?v=1.1.8';
 import { LDM } from './ldm.js?v=0.8.4';
 import { importFile, importFriendJson, exportZmx } from './import.js?v=1.5.29';
-import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus, toleranceAnalysis, summarize } from './trace.js?v=1.5.41';
+import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus, toleranceAnalysis, summarize, focusComps } from './trace.js?v=1.5.42';
 import { geometricOTFComplex, diffractionLimit, sampleOtfComplex, otfFromPupil, otfFromOpd, throughFocusFromPupil, throughFocusMultiColor, throughFocusMTF, defocusWaves } from './mtf.js?v=1.5.19';
 
 const STATUS = document.querySelector('.status');
@@ -66,6 +66,7 @@ let COMP = [];
 const compCount = document.getElementById('compCount');
 const compRows = document.getElementById('compRows');
 const compAdd = document.getElementById('compAdd');
+const compFocus = document.getElementById('compFocus');
 const tolComp = document.getElementById('tolComp');
 const tolCompA = document.getElementById('tolCompA');
 const tolCompB = document.getElementById('tolCompB');
@@ -492,10 +493,11 @@ function updateRays() {
         opacity: edge ? Math.min(1, vigDim + 0.15) : vigDim * 0.6,
       })));
     };
+    const imgH = traceImageHeight(fields);
     fields.forEach((fd, fi) => {
       const col = adaptHexNum(cssToHex(fieldColorFor(fi)));
       for (const lam of fd.lams) {
-        for (const r of lam.rays) { nRay++; addLine(r, col, false, 0.5); }
+        for (const r of lam.rays) { if (imgH > 0 && r.imageY != null && Math.abs(r.imageY) > imgH + 1e-6) continue; nRay++; addLine(r, col, false, 0.5); }
         nSample += lam.nSample || 0;
         nVig += lam.nVig || 0;
         nTrace += lam.nTrace || 0;
@@ -546,14 +548,24 @@ function updateRays() {
     autoVigBtn.classList.toggle('active', on);
   }
 }
-// 把多视场光线收集成 2D 渲染用数组（按波长分色；从首面起，物方不显示）
+// 当前像高 = 各视场主光线像高 |imageY| 最大值；超出者视为像圈外光线（不显示）
+function traceImageHeight(fields) {
+  let h = 0;
+  for (const fd of (fields || [])) {
+    const y = fd && fd.chief && fd.chief.imageY;
+    if (y != null && isFinite(y)) h = Math.max(h, Math.abs(y));
+  }
+  return h;
+}
+// 把多视场光线收集成 2D 渲染用数组（按视场分色；从首面起，物方不显示）
 function collateFieldRays(fields) {
   const out = [];
+  const imgH = traceImageHeight(fields);
   fields.forEach((fd, fi) => {
     const c = adaptHexStr(fieldColorFor(fi));
     for (const lam of fd.lams) {
       if (lam.chief) { const pts = clipPts(lam.chief.pts); if (pts && pts.length >= 2) out.push({ pts, color: c, edge: true, alpha: lam.chief.vignetted ? 0.4 : 1.0 }); }
-      for (const r of lam.rays) { const pts = clipPts(r.pts); if (pts && pts.length >= 2) out.push({ pts, color: c, alpha: r.vignetted ? 0.25 : 0.7, dash: r.vignetted ? '4 3' : null }); }
+      for (const r of lam.rays) { if (imgH > 0 && r.imageY != null && Math.abs(r.imageY) > imgH + 1e-6) continue; const pts = clipPts(r.pts); if (pts && pts.length >= 2) out.push({ pts, color: c, alpha: r.vignetted ? 0.25 : 0.7, dash: r.vignetted ? '4 3' : null }); }
     }
   });
   return out;
@@ -616,7 +628,7 @@ function _tolPoolOK() { return typeof Worker !== 'undefined'; }
 function _ensureTolPool(n) {
   try {
     if (!_tolPool) _tolPool = [];
-    const url = new URL('./tol-worker.js?v=1.5.41', import.meta.url);
+    const url = new URL('./tol-worker.js?v=1.5.42', import.meta.url);
     while (_tolPool.length < n) _tolPool.push({ w: new Worker(url, { type: 'module' }), busy: false });
   } catch (e) { if (!_tolPool) _tolPool = []; }
   return _tolPool;
@@ -768,6 +780,20 @@ function renderCompPanel() {
   compRows.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => { COMP.splice(+b.getAttribute('data-del'), 1); renderCompPanel(); markTolStale(); }));
 }
 function addComp() { COMP.push({ type: 'group', start: 2, end: 3, limit: 0.5, enabled: true }); renderCompPanel(); markTolStale(); }
+// 对焦：按当前物距，用所选补偿器(移动镜组/像面)把中心视场光斑调到最小，并重算渐晕
+function runFocus() {
+  if (!sys || !surfaceList || !surfaceList.length) return;
+  const fields = parseFields(fvalsEl ? fvalsEl.value : ''); if (!fields.length) fields.push(0);
+  const wl = activeLambdas();
+  const cfg = { mode: fmodeEl ? fmodeEl.value : 'angle', nGrid: 9, lambdas: wl.lambdas, primary: wl.primary, compensators: COMP.slice(), vigCoefs: null, imageRange: 20 };
+  let r = null;
+  try { r = focusComps(sys, fields, cfg); } catch (e) { console.error(e); }
+  if (!r || r.meritUm == null) { setStatus('对焦失败：有效光线不足，检查补偿器组面号/限位', false); return; }
+  rebuildScene(true);        // 用新间隔重建几何/光线
+  refreshTable(0);           // 同步 LDM 厚度
+  runAutoVignette(true);     // 强制重算渐晕并重绘
+  setStatus('对焦完成：中心视场 RMS ' + r.meritUm.toFixed(2) + 'µm', true);
+}
 function markTolStale() { if (tolStatus && tolView && tolView.classList.contains('on')) tolStatus.textContent = '参数已改，点“运行公差”'; }
 function statOf(arr) {
   const c = (arr || []).filter(v => isFinite(v));
@@ -2034,6 +2060,7 @@ if (tabAber) tabAber.addEventListener('click', () => { populateAberSelects(); se
 if (tabTol) tabTol.addEventListener('click', () => { populateTolSelects(); setPanelTab('tol'); });
 if (tolRunBtn) tolRunBtn.addEventListener('click', () => updateTol());
 if (compAdd) compAdd.addEventListener('click', addComp);
+if (compFocus) compFocus.addEventListener('click', runFocus);
 renderCompPanel();
 for (const b of document.querySelectorAll('.modchip')) {
   b.addEventListener('click', () => {
@@ -2131,10 +2158,10 @@ if (mtfFocusUnit) mtfFocusUnit.addEventListener('change', () => {
   if (mtfFocusUnitLabel) mtfFocusUnitLabel.textContent = mtfFocusUnit.value === 'mm' ? 'mm' : 'µm';
   updateMtf();
 });
-function runAutoVignette() {
+function runAutoVignette(force) {
   const on = Array.isArray(sys.vigCoefs);
   try {
-    if (on) { sys.vigCoefs = null; }
+    if (on && !force) { sys.vigCoefs = null; }
     else {
       const list = parseFields(fvalsEl?.value); if (!list.length) list.push(0);
       const prim = activeLambdas().lambdas[activeLambdas().primary]?.nm ?? 587.56;
@@ -2254,7 +2281,7 @@ async function loadFriendLens(id, resetView = true) {
   if (resetView) fitCamera('2d');
   return sys;
 }
-const DEFAULT_LENS = 'json:sigma-85mm-f1-4-dg-hsm-art';
+const DEFAULT_LENS = 'zmx:Advanced_SC_doubleGauss_final.zmx';
 async function loadDefault() {
   try {
     const ci = DEFAULT_LENS.indexOf(':');
