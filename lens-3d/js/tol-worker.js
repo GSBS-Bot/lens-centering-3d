@@ -4,7 +4,7 @@
 //   kind='chunk'  ：蒙特卡洛一个分块（按传入 params/trials/seed），返回 values(µm)
 //   kind='full'   ：一次性完整（回退/调试用）
 import { System } from './model.js?v=0.8.4';
-import { buildParams, nominalRmsUm, sensitivity, monteCarlo, toleranceAnalysis } from './analysis/tolerance.js?v=1.5.35';
+import { buildParams, nominalRmsUm, sensitivity, monteCarlo, toleranceAnalysis } from './analysis/tolerance.js?v=1.5.38';
 
 self.onmessage = (ev) => {
   const m = ev.data || {};
@@ -23,7 +23,7 @@ self.onmessage = (ev) => {
     }
     if (m.kind === 'chunk') {
       const mc = monteCarlo(sys, fields, m.params || [], cfg);
-      self.postMessage({ id, ok: true, kind: 'chunk', values: mc.values });
+      self.postMessage({ id, ok: true, kind: 'chunk', values: mc.values, comps: mc.comps, compMode: mc.compMode });
       return;
     }
     if (m.kind === 'full') {

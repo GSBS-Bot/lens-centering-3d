@@ -12,7 +12,7 @@
     // 版本自检：CDN/浏览器可能缓存 HTML（max-age=600）。拉取 version.txt（禁缓存），
     // 若与内置版本不同则用 appv 参数强制重新加载 HTML，避免看到旧版。
     (function () {
-      var APP = '3.0.6';
+      var APP = '3.0.8';
       try {
         fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })
           .then(function (r) { return r.ok ? r.text() : ''; })
@@ -158,6 +158,9 @@
               <label title="判据阈值(μm)；留空=2×名义">阈值 <input id="tolThr" type="number" placeholder="自动" step="0.1"> μm</label>
               <label title="视场">场 <select id="tolField"><option value="all">全部</option></select></label>
               <label title="波长">波长 <select id="tolWavelength"><option value="all">全部(复色)</option><option value="primary">主波长</option></select></label>
+              <label title="公差补偿器：无 / 移动镜组 / 移动像面">补偿 <select id="tolComp"><option value="none">无</option><option value="group">移动镜组</option><option value="image">移动像面</option></select></label>
+              <label title="补偿镜组：起始~结束面号(含)">组S <input id="tolCompA" type="number" value="0" min="0" step="1">~<input id="tolCompB" type="number" value="0" min="0" step="1"></label>
+              <label title="补偿行程 ±mm">行程 <input id="tolCompRange" type="number" value="0.5" min="0.01" step="0.1"> mm</label>
               <button id="tolRunBtn" type="button">运行公差</button>
               <span id="tolStatus" class="bfval"></span>
             </div>
@@ -194,6 +197,6 @@
       </section>
     </main>
   </div>
-  <script type="module" src="js/main.js?v=1.5.35"></script>
+  <script type="module" src="js/main.js?v=1.5.38"></script>
 </body>
 </html>

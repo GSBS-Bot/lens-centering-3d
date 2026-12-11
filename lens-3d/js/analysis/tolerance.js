@@ -3,7 +3,7 @@
 // 判据：点列 RMS（多波长加权 → 逐视场 → 视场均方根），单位 mm。
 // 提供：名义值、灵敏度(±1σ)、蒙特卡洛(直方/良率/分位/摘要)，并暴露 chunk 所需函数。
 // 纯计算、无 DOM，可在 Worker/Node 直接跑。
-// 注意(待改善)：当前未含【对焦补偿】——每次扰动后不重新对焦/不取最佳像面；后续应加 QuickFocus/最佳像面补偿。
+// 对焦补偿：可选补偿器(移动镜组/像面)；meritComp 在每次扰动后找最佳对焦再评估 RMS；未选补偿器则按固定像面评估。
 import { System } from '../model.js?v=0.8.4';
 import { traceSpot } from './spot.js?v=1.5.16';
 import { indexOf } from '../core/glass.js?v=1.5.16';
@@ -109,24 +109,57 @@ function restorePerturb(sys, prm) {
 }
 function label(sys, prm) { return 'S' + prm.surf + ' ' + (prm.kind === 'thi' ? '厚度' : prm.kind === 'rdy' ? '半径' : 'nd'); }
 
+// ---- 补偿器（参考 Zemax compensator：移动镜组/像面 对焦）----
+function compRange(v) { return (v != null && isFinite(v) && v > 0) ? +v : 0.5; }
+function compInfo(sys, cfg) {
+  const c = (cfg && cfg.compensator) || {};
+  const n = sys.surfaces.length;
+  if (c.mode === 'image') return { mode: 'image', range: compRange(c.range) };
+  if (c.mode === 'group') {
+    const a = Math.round(+c.groupStart || 0), b = Math.round(+c.groupEnd || 0);
+    if (a >= 2 && b >= a && b <= n - 2) return { mode: 'group', a, b, range: compRange(c.range) };
+    return { mode: 'none', range: 0 };
+  }
+  return { mode: 'none', range: 0 };
+}
+function applyComp(sys, comp, d) {
+  if (!comp || comp.mode === 'none' || !d) return;
+  if (comp.mode === 'group') { sys.surfaces[comp.a - 1].thi += d; sys.surfaces[comp.b].thi -= d; }
+  else if (comp.mode === 'image') { sys.surfaces[sys.surfaces.length - 2].thi += d; }
+}
+function meritComp(sys, fields, o, comp) {
+  if (!comp || comp.mode === 'none') return { m: merit(sys, buildSL(sys), fields, o), delta: 0 };
+  const f = (d) => { applyComp(sys, comp, d); const v = merit(sys, buildSL(sys), fields, o); applyComp(sys, comp, -d); return (v == null ? 1e30 : v); };
+  let lo = -comp.range, hi = comp.range; const G = 0.6180339887498949;
+  let c1 = hi - G * (hi - lo), c2 = lo + G * (hi - lo);
+  let f1 = f(c1), f2 = f(c2);
+  for (let it = 0; it < 18; it++) {
+    if (f1 < f2) { hi = c2; c2 = c1; f2 = f1; c1 = hi - G * (hi - lo); f1 = f(c1); }
+    else { lo = c1; c1 = c2; f1 = f2; c2 = lo + G * (hi - lo); f2 = f(c2); }
+    if (Math.abs(hi - lo) < 1e-4) break;
+  }
+  const d = (lo + hi) / 2; const m = f(d);
+  return { m: (m >= 1e29 ? null : m), delta: d };
+}
 function opt(cfg) {
   return { mode: cfg.mode || (cfg._fmode || 'angle'), lambdas: normalizeLambdas(cfg), nGrid: cfg.nGrid || 11, vigCoefs: cfg.vigCoefs || null };
 }
 
 export function nominalRmsUm(sys, fields, cfg = {}) {
   const o = opt(cfg); o.mode = cfg.mode || 'angle';
-  const m = merit(sys, buildSL(sys), fields, o);
-  return m == null ? null : m * 1000;
+  const r = meritComp(sys, fields, o, compInfo(sys, cfg));
+  return r.m == null ? null : r.m * 1000;
 }
 
 // 灵敏度：每参数 ±1σ 的判据变化（µm），按影响排序
 export function sensitivity(sys, fields, params, cfg = {}) {
   const o = opt(cfg); o.mode = cfg.mode || 'angle';
   const work = cloneSys(sys);
+  const comp = compInfo(work, cfg);
   const rows = [];
   for (const prm of params) {
-    applyPerturb(work, prm, +prm.sigma); const mP = merit(work, buildSL(work), fields, o);
-    applyPerturb(work, prm, -prm.sigma); const mN = merit(work, buildSL(work), fields, o);
+    applyPerturb(work, prm, +prm.sigma); const mP = meritComp(work, fields, o, comp).m;
+    applyPerturb(work, prm, -prm.sigma); const mN = meritComp(work, fields, o, comp).m;
     restorePerturb(work, prm);
     const pU = mP == null ? null : mP * 1000, nU = mN == null ? null : mN * 1000;
     rows.push({ surf: prm.surf, kind: prm.kind, label: label(sys, prm), sigma: prm.sigma, rmsPlusUm: pU, rmsMinusUm: nU, dRmsUm: (pU != null && nU != null) ? Math.abs(pU - nU) / 2 : null });
@@ -161,18 +194,27 @@ export function monteCarlo(sys, fields, params, cfg = {}) {
   const seed = (cfg.seed == null ? 12345 : cfg.seed) >>> 0;
   const o = opt(cfg); o.mode = cfg.mode || 'angle';
   const work = cloneSys(sys);
+  const comp = compInfo(work, cfg);
   const rng = mulberry32(seed), gauss = makeGauss(rng);
-  const vals = [];
+  const vals = [], comps = [];
   for (let t = 0; t < trials; t++) {
     for (const prm of params) applyPerturb(work, prm, prm.sigma * gauss());
-    const m = merit(work, buildSL(work), fields, o);
+    const r = meritComp(work, fields, o, comp);
     for (const prm of params) restorePerturb(work, prm);
-    vals.push(m == null ? Infinity : m * 1000);
+    vals.push(r.m == null ? Infinity : r.m * 1000);
+    if (comp.mode !== 'none') comps.push(r.delta * 1000);
   }
   const s = summarize(vals, cfg.thresholdUm, cfg.bins);
-  return Object.assign({ trials, seed, values: vals }, s);
+  const out = Object.assign({ trials, seed, values: vals }, s);
+  if (comp.mode !== 'none') {
+    const c = comps.filter(v => isFinite(v));
+    out.compMode = comp.mode; out.comps = comps;
+    out.compMeanUm = c.length ? c.reduce((a, b) => a + b, 0) / c.length : null;
+    out.compStdUm = (c.length && out.compMeanUm != null) ? Math.sqrt(c.reduce((a, b) => a + (b - out.compMeanUm) * (b - out.compMeanUm), 0) / c.length) : null;
+    out.compMaxAbsUm = c.length ? Math.max.apply(null, c.map(v => Math.abs(v))) : null;
+  }
+  return out;
 }
-
 // 一次性：名义 + 灵敏度 + 蒙特卡洛（同步回退 / Node 测试用）
 export function toleranceAnalysis(sys, fields, cfg = {}) {
   const flds = (fields && fields.length) ? fields : [0];

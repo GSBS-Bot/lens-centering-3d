@@ -5,7 +5,7 @@ import { System, demoSingleElement, DEMO_LENSES, ELEMENTS } from './model.js?v=0
 import { buildSystemGroup, buildSurfaceMarker, renderLayoutSVG, layoutBadge, setTheme3D } from './geom.js?v=1.1.8';
 import { LDM } from './ldm.js?v=0.8.4';
 import { importFile, importFriendJson, exportZmx } from './import.js?v=1.5.29';
-import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus, toleranceAnalysis, summarize } from './trace.js?v=1.5.35';
+import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus, toleranceAnalysis, summarize } from './trace.js?v=1.5.38';
 import { geometricOTFComplex, diffractionLimit, sampleOtfComplex, otfFromPupil, otfFromOpd, throughFocusFromPupil, throughFocusMultiColor, throughFocusMTF, defocusWaves } from './mtf.js?v=1.5.19';
 
 const STATUS = document.querySelector('.status');
@@ -62,6 +62,10 @@ const tolThr = document.getElementById('tolThr');
 const tolRunBtn = document.getElementById('tolRunBtn');
 const tolStatus = document.getElementById('tolStatus');
 const tolNdSigma = document.getElementById('tolNdSigma');
+const tolComp = document.getElementById('tolComp');
+const tolCompA = document.getElementById('tolCompA');
+const tolCompB = document.getElementById('tolCompB');
+const tolCompRange = document.getElementById('tolCompRange');
 const aberView = document.getElementById('aberView');
 const aberMain = document.getElementById('aberMain');
 const aberType = document.getElementById('aberType');
@@ -548,7 +552,7 @@ function _tolPoolOK() { return typeof Worker !== 'undefined'; }
 function _ensureTolPool(n) {
   try {
     if (!_tolPool) _tolPool = [];
-    const url = new URL('./tol-worker.js?v=1.5.35', import.meta.url);
+    const url = new URL('./tol-worker.js?v=1.5.38', import.meta.url);
     while (_tolPool.length < n) _tolPool.push({ w: new Worker(url, { type: 'module' }), busy: false });
   } catch (e) { if (!_tolPool) _tolPool = []; }
   return _tolPool;
@@ -625,6 +629,11 @@ function updateTol() {
   const totalTrials = Math.max(20, Math.min(20000, parseInt(tolTrials?.value, 10) || 500));
   const thrIn = parseFloat(tolThr?.value);
   const cfg = { mode, nGrid: 11, lambdas, thiSigma, rdySigma, ndSigma, includeNd: ndSigma > 0, vigCoefs: vigForFields(fields) };
+  const compMode = tolComp ? tolComp.value : 'none';
+  let compStart = parseInt(tolCompA ? tolCompA.value : '0', 10) || 0, compEnd = parseInt(tolCompB ? tolCompB.value : '0', 10) || 0;
+  const compRange = parseFloat(tolCompRange ? tolCompRange.value : '0.5') || 0.5;
+  if (compMode === 'group' && !(compStart >= 2 && compEnd >= compStart)) { compStart = 0; compEnd = 0; }
+  cfg.compensator = { mode: compMode, groupStart: compStart, groupEnd: compEnd, range: compRange };
   if (isFinite(thrIn) && thrIn > 0) cfg.thresholdUm = thrIn;
   _renderTolLoading();
   if (tolStatus) tolStatus.textContent = '计算中…';
@@ -653,10 +662,18 @@ function updateTol() {
       const resC = await _runTolPool(Math.min(chunks, 8), { sysJSON: sys.toJSON() }, jobs);
       if (gen !== _tolGen) return;
       if (!resC) { finish(_tolSync(cfg, fields, totalTrials)); return; }
-      let values = [];
-      for (const r of resC) { if (r && r.ok && r.values) values = values.concat(r.values); }
-      const mc = summarize(values, thr, 20);
-      finish({ fields, params: A.params, nominalUm: A.nominalUm, thresholdUm: thr, sensitivity: A.sensitivity, monteCarlo: Object.assign({ trials: totalTrials, seed: 12345, values }, mc) });
+      let values = [], comps = [], compMode = null;
+      for (const r of resC) { if (r && r.ok) { if (r.values) values = values.concat(r.values); if (r.comps) comps = comps.concat(r.comps); if (r.compMode) compMode = r.compMode; } }
+      const mcs = summarize(values, thr, 20);
+      const mcObj = Object.assign({ trials: totalTrials, seed: 12345, values }, mcs);
+      if (compMode && comps.length) {
+        const cc = comps.filter(v => isFinite(v));
+        mcObj.compMode = compMode; mcObj.comps = comps;
+        mcObj.compMeanUm = cc.length ? cc.reduce((a, b) => a + b, 0) / cc.length : null;
+        mcObj.compStdUm = (cc.length && mcObj.compMeanUm != null) ? Math.sqrt(cc.reduce((a, b) => a + (b - mcObj.compMeanUm) * (b - mcObj.compMeanUm), 0) / cc.length) : null;
+        mcObj.compMaxAbsUm = cc.length ? Math.max.apply(null, cc.map(v => Math.abs(v))) : null;
+      }
+      finish({ fields, params: A.params, nominalUm: A.nominalUm, thresholdUm: thr, sensitivity: A.sensitivity, monteCarlo: mcObj });
     } catch (e) { if (gen === _tolGen) finish(_tolSync(cfg, fields, totalTrials)); }
   })();
 }function renderTolSVG(el, res) {
@@ -702,8 +719,11 @@ function updateTol() {
   const y = 400;
   g.push(`<text x="20" y="${y}" fill="#C8D6E1" font-size="12" font-family="${mono}">名义 RMS=${fmt(res.nominalUm)}μm   阈值=${fmt(res.thresholdUm)}μm   良率=${mc.yieldPct == null ? '—' : mc.yieldPct.toFixed(1) + '%'}   均值=${fmt(mc.meanUm)}μm  σ=${fmt(mc.stdUm)}μm</text>`);
   g.push(`<text x="20" y="${y + 22}" fill="#AEBECB" font-size="11.5" font-family="${mono}">分位 P5/P50/P95 = ${fmt(mc.p5Um)} / ${fmt(mc.p50Um)} / ${fmt(mc.p95Um)} μm   最好=${fmt(mc.bestUm)}  最差=${fmt(mc.worstUm)}  失败追迹=${mc.nFailTrace}   参数数=${res.params.length}</text>`);
-  g.push(`<text x="20" y="${y + 44}" fill="#AEBECB" font-size="11" font-family="${mono}">注：旋转对称·厚度/半径/nd 扰动·多波长加权；未含对焦补偿（扰动后未重对焦/最佳像面）——后续改善；偏心/倾斜待扩展。</text>`);
-  el.innerHTML = g.join('');
+  g.push(`<text x="20" y="${y + 44}" fill="#AEBECB" font-size="11" font-family="${mono}">注：旋转对称·厚度/半径/nd 扰动·多波长加权；补偿器可选（移动镜组/像面；含则每次扰动后重对焦）；偏心/倾斜待扩展。</text>`);
+  if (mc.compMode) {
+    const cmTxt = (mc.compMeanUm == null) ? '—' : (mc.compMeanUm.toFixed(1) + '±' + ((mc.compStdUm || 0)).toFixed(1) + 'µm');
+    g.push(`<text x="20" y="${y + 66}" fill="#AEBECB" font-size="11" font-family="${mono}">补偿：${mc.compMode === 'group' ? '移动镜组' : '移动像面'} · 行程均值 ${cmTxt}${mc.compMaxAbsUm != null ? '（最大 ' + mc.compMaxAbsUm.toFixed(1) + 'µm）' : ''} · RMS 已在最佳对焦评估</text>`);
+  }  el.innerHTML = g.join('');
 }function populateSpotSelects() {
   if (spotField) {
     const list = parseFields(fvalsEl?.value); if (!list.length) list.push(0);
@@ -1901,7 +1921,7 @@ if (tabMtf) tabMtf.addEventListener('click', () => { populateMtfSelects(); setPa
 if (tabAber) tabAber.addEventListener('click', () => { populateAberSelects(); setPanelTab('aber'); });
 if (tabTol) tabTol.addEventListener('click', () => { populateTolSelects(); setPanelTab('tol'); });
 if (tolRunBtn) tolRunBtn.addEventListener('click', () => updateTol());
-for (const el of [tolThiSigma, tolRdySigma, tolTrials, tolThr, tolField, tolWavelength]) { if (el) el.addEventListener('change', () => { if (tolStatus) tolStatus.textContent = '参数已改，点“运行公差”'; }); }
+for (const el of [tolThiSigma, tolRdySigma, tolTrials, tolThr, tolField, tolWavelength, tolComp, tolCompA, tolCompB, tolCompRange]) { if (el) el.addEventListener('change', () => { if (tolStatus) tolStatus.textContent = '参数已改，点“运行公差”'; }); }
 if (spotZoom) spotZoom.addEventListener('input', applySpotZoom);
 for (const el of [spotGrid, spotField, spotWavelength, spotAiry]) {
   if (el) el.addEventListener('input', () => updateSpot());
