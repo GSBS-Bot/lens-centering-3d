@@ -12,7 +12,7 @@
     // 版本自检：CDN/浏览器可能缓存 HTML（max-age=600）。拉取 version.txt（禁缓存），
     // 若与内置版本不同则用 appv 参数强制重新加载 HTML，避免看到旧版。
     (function () {
-      var APP = '3.0.8';
+      var APP = '3.0.9';
       try {
         fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })
           .then(function (r) { return r.ok ? r.text() : ''; })
@@ -85,7 +85,25 @@
         <div class="wl-note">●主波长用于 EFL/F#·像高；权重用于后续 MTF/点列平均；按波长分色展示</div>
       </div>
 
-      <div id="ldm" class="ldm-root"></div>
+            <div class="comp-panel" id="compPanel">
+        <div class="comp-head">
+          <span class="comp-title">补偿器</span>
+          <span id="compCount" class="badge">0</span>
+          <span class="grow"></span>
+          <button id="compAdd" type="button" class="btn ghost">+ 添加</button>
+        </div>
+        <div id="compRows" class="comp-rows"></div>
+        <div class="comp-sweep">
+          <span class="comp-title">变物距对焦</span>
+          物距 <input id="sweepFrom" type="number" value="1000" step="100"> ~
+          <input id="sweepTo" type="number" value="5000" step="100"> mm
+          步 <input id="sweepN" type="number" value="9" min="2" max="41" step="1">
+          <button id="sweepBtn" type="button">扫描</button>
+          <span id="sweepStatus" class="bfval"></span>
+        </div>
+        <div class="comp-chart"><svg id="compChart"></svg></div>
+      </div>
+<div id="ldm" class="ldm-root"></div>
     </aside>
     <div id="sideGrip" class="grip-v" title="拖动调整左侧(LDM)窗口宽度"></div>
 
@@ -158,9 +176,6 @@
               <label title="判据阈值(μm)；留空=2×名义">阈值 <input id="tolThr" type="number" placeholder="自动" step="0.1"> μm</label>
               <label title="视场">场 <select id="tolField"><option value="all">全部</option></select></label>
               <label title="波长">波长 <select id="tolWavelength"><option value="all">全部(复色)</option><option value="primary">主波长</option></select></label>
-              <label title="公差补偿器：无 / 移动镜组 / 移动像面">补偿 <select id="tolComp"><option value="none">无</option><option value="group">移动镜组</option><option value="image">移动像面</option></select></label>
-              <label title="补偿镜组：起始~结束面号(含)">组S <input id="tolCompA" type="number" value="0" min="0" step="1">~<input id="tolCompB" type="number" value="0" min="0" step="1"></label>
-              <label title="补偿行程 ±mm">行程 <input id="tolCompRange" type="number" value="0.5" min="0.01" step="0.1"> mm</label>
               <button id="tolRunBtn" type="button">运行公差</button>
               <span id="tolStatus" class="bfval"></span>
             </div>
@@ -197,6 +212,6 @@
       </section>
     </main>
   </div>
-  <script type="module" src="js/main.js?v=1.5.38"></script>
+  <script type="module" src="js/main.js?v=1.5.40"></script>
 </body>
 </html>

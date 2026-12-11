@@ -376,3 +376,21 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible, .theme-dot
 .fieldbar #wfn, .fieldbar #npupil { width: 68px; -moz-appearance: textfield; }
 .fieldbar #wfn::-webkit-outer-spin-button, .fieldbar #wfn::-webkit-inner-spin-button,
 .fieldbar #npupil::-webkit-outer-spin-button, .fieldbar #npupil::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* ---------- 补偿器面板 ---------- */
+.comp-panel { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 8px 12px; font-size: 12px; color: var(--dim); background: var(--panel); }
+.comp-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.comp-title { color: var(--fg); font-weight: 600; }
+.comp-head .grow { flex: 1; }
+.comp-head .badge { background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 7px; color: var(--dim); }
+.comp-rows { display: flex; flex-direction: column; gap: 4px; }
+.comp-empty { color: var(--dim2); font-size: 11.5px; }
+.comp-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.comp-row input, .comp-row select { background: var(--input); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; font-size: 11.5px; }
+.comp-row input[type="number"] { width: 54px; }
+.comp-row .del { background: transparent; color: var(--warn); border: none; cursor: pointer; font-size: 13px; }
+.comp-sweep { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line-soft); }
+.comp-sweep input { background: var(--input); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; font-size: 11.5px; }
+.comp-sweep input[type="number"] { width: 66px; }
+.comp-chart { margin-top: 6px; }
+.comp-chart svg { display: block; width: 100%; height: auto; }

@@ -5,7 +5,7 @@ import { System, demoSingleElement, DEMO_LENSES, ELEMENTS } from './model.js?v=0
 import { buildSystemGroup, buildSurfaceMarker, renderLayoutSVG, layoutBadge, setTheme3D } from './geom.js?v=1.1.8';
 import { LDM } from './ldm.js?v=0.8.4';
 import { importFile, importFriendJson, exportZmx } from './import.js?v=1.5.29';
-import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus, toleranceAnalysis, summarize } from './trace.js?v=1.5.38';
+import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus, toleranceAnalysis, summarize, objectDistanceFocus } from './trace.js?v=1.5.40';
 import { geometricOTFComplex, diffractionLimit, sampleOtfComplex, otfFromPupil, otfFromOpd, throughFocusFromPupil, throughFocusMultiColor, throughFocusMTF, defocusWaves } from './mtf.js?v=1.5.19';
 
 const STATUS = document.querySelector('.status');
@@ -62,6 +62,16 @@ const tolThr = document.getElementById('tolThr');
 const tolRunBtn = document.getElementById('tolRunBtn');
 const tolStatus = document.getElementById('tolStatus');
 const tolNdSigma = document.getElementById('tolNdSigma');
+let COMP = [];
+const compCount = document.getElementById('compCount');
+const compRows = document.getElementById('compRows');
+const compAdd = document.getElementById('compAdd');
+const compChart = document.getElementById('compChart');
+const sweepFrom = document.getElementById('sweepFrom');
+const sweepTo = document.getElementById('sweepTo');
+const sweepN = document.getElementById('sweepN');
+const sweepBtn = document.getElementById('sweepBtn');
+const sweepStatus = document.getElementById('sweepStatus');
 const tolComp = document.getElementById('tolComp');
 const tolCompA = document.getElementById('tolCompA');
 const tolCompB = document.getElementById('tolCompB');
@@ -196,7 +206,7 @@ function applyTheme(name, rerender) {
   });
   const sw = document.getElementById('themeSwitch');
   if (sw) sw.querySelectorAll('.theme-dot').forEach(b => b.classList.toggle('active', b.dataset.theme === name));
-  if (rerender) { try { rebuildScene(false); renderLayout2D(); refreshActivePanel(); } catch (e) {} }
+  if (rerender) { try { rebuildScene(false); renderLayout2D(); refreshActivePanel(); renderCompPanel(); } catch (e) {} }
 }
 (function initTheme() {
   let saved = 'blue';
@@ -552,7 +562,7 @@ function _tolPoolOK() { return typeof Worker !== 'undefined'; }
 function _ensureTolPool(n) {
   try {
     if (!_tolPool) _tolPool = [];
-    const url = new URL('./tol-worker.js?v=1.5.38', import.meta.url);
+    const url = new URL('./tol-worker.js?v=1.5.40', import.meta.url);
     while (_tolPool.length < n) _tolPool.push({ w: new Worker(url, { type: 'module' }), busy: false });
   } catch (e) { if (!_tolPool) _tolPool = []; }
   return _tolPool;
@@ -629,12 +639,8 @@ function updateTol() {
   const totalTrials = Math.max(20, Math.min(20000, parseInt(tolTrials?.value, 10) || 500));
   const thrIn = parseFloat(tolThr?.value);
   const cfg = { mode, nGrid: 11, lambdas, thiSigma, rdySigma, ndSigma, includeNd: ndSigma > 0, vigCoefs: vigForFields(fields) };
-  const compMode = tolComp ? tolComp.value : 'none';
-  let compStart = parseInt(tolCompA ? tolCompA.value : '0', 10) || 0, compEnd = parseInt(tolCompB ? tolCompB.value : '0', 10) || 0;
-  const compRange = parseFloat(tolCompRange ? tolCompRange.value : '0.5') || 0.5;
-  if (compMode === 'group' && !(compStart >= 2 && compEnd >= compStart)) { compStart = 0; compEnd = 0; }
-  cfg.compensator = { mode: compMode, groupStart: compStart, groupEnd: compEnd, range: compRange };
   if (isFinite(thrIn) && thrIn > 0) cfg.thresholdUm = thrIn;
+  cfg.compensators = COMP.slice();
   _renderTolLoading();
   if (tolStatus) tolStatus.textContent = '计算中…';
   const finish = (res) => {
@@ -662,21 +668,116 @@ function updateTol() {
       const resC = await _runTolPool(Math.min(chunks, 8), { sysJSON: sys.toJSON() }, jobs);
       if (gen !== _tolGen) return;
       if (!resC) { finish(_tolSync(cfg, fields, totalTrials)); return; }
-      let values = [], comps = [], compMode = null;
-      for (const r of resC) { if (r && r.ok) { if (r.values) values = values.concat(r.values); if (r.comps) comps = comps.concat(r.comps); if (r.compMode) compMode = r.compMode; } }
-      const mcs = summarize(values, thr, 20);
-      const mcObj = Object.assign({ trials: totalTrials, seed: 12345, values }, mcs);
-      if (compMode && comps.length) {
-        const cc = comps.filter(v => isFinite(v));
-        mcObj.compMode = compMode; mcObj.comps = comps;
-        mcObj.compMeanUm = cc.length ? cc.reduce((a, b) => a + b, 0) / cc.length : null;
-        mcObj.compStdUm = (cc.length && mcObj.compMeanUm != null) ? Math.sqrt(cc.reduce((a, b) => a + (b - mcObj.compMeanUm) * (b - mcObj.compMeanUm), 0) / cc.length) : null;
-        mcObj.compMaxAbsUm = cc.length ? Math.max.apply(null, cc.map(v => Math.abs(v))) : null;
+      let values = [], compDesc = null, compRaw = [];
+      for (const r of resC) {
+        if (!r || !r.ok) continue;
+        if (r.values) values = values.concat(r.values);
+        if (r.compDesc) compDesc = r.compDesc;
+        if (r.compRaw) { if (!compRaw.length) compRaw = r.compRaw.map(() => []); for (let j = 0; j < r.compRaw.length; j++) compRaw[j] = compRaw[j].concat(r.compRaw[j]); }
       }
+      const mcs = summarize(values, thr, 20);
+      const mcObj = Object.assign({ trials: totalTrials, seed: 12345, values }, mcs, { compDesc, compRaw });
+      if (compDesc) mcObj.compStats = compRaw.map(statOf);
       finish({ fields, params: A.params, nominalUm: A.nominalUm, thresholdUm: thr, sensitivity: A.sensitivity, monteCarlo: mcObj });
     } catch (e) { if (gen === _tolGen) finish(_tolSync(cfg, fields, totalTrials)); }
   })();
-}function renderTolSVG(el, res) {
+}// ======================= 补偿器面板（编辑器）+ 变物距对焦 =======================
+function renderCompPanel() {
+  if (!compRows) return;
+  if (compCount) compCount.textContent = String(COMP.length);
+  if (!COMP.length) { compRows.innerHTML = '<div class="comp-empty">无补偿器：点“+ 添加”（默认移动镜组）</div>'; return; }
+  compRows.innerHTML = COMP.map((c, i) => {
+    const type = c.type === 'image' ? 'image' : 'group';
+    const en = c.enabled !== false;
+    const dis = type === 'image' ? 'disabled' : '';
+    const st = (c.start != null) ? c.start : 2, ed = (c.end != null) ? c.end : 3, lim = (c.limit != null ? c.limit : 0.5);
+    return '<div class="comp-row">' +
+      '<label><input type="checkbox" data-ci="' + i + '" data-f="enabled" ' + (en ? 'checked' : '') + '> 启用</label>' +
+      '<select data-ci="' + i + '" data-f="type"><option value="group"' + (type === 'group' ? ' selected' : '') + '>移动镜组</option><option value="image"' + (type === 'image' ? ' selected' : '') + '>移动像面</option></select>' +
+      '<span class="ci">S<input type="number" data-ci="' + i + '" data-f="start" value="' + st + '" ' + dis + '>~S<input type="number" data-ci="' + i + '" data-f="end" value="' + ed + '" ' + dis + '></span>' +
+      '<span class="ci">±<input type="number" data-ci="' + i + '" data-f="limit" value="' + lim + '" step="0.1">mm</span>' +
+      '<button class="del" data-del="' + i + '" type="button" title="删除">✕</button>' +
+      '</div>';
+  }).join('');
+  compRows.querySelectorAll('[data-ci]').forEach((el) => {
+    el.addEventListener('change', () => {
+      const i = +el.getAttribute('data-ci'), f = el.getAttribute('data-f'), c = COMP[i]; if (!c) return;
+      if (f === 'enabled') c.enabled = el.checked;
+      else if (f === 'type') c.type = el.value;
+      else if (f === 'start') c.start = parseInt(el.value, 10) || 0;
+      else if (f === 'end') c.end = parseInt(el.value, 10) || 0;
+      else if (f === 'limit') c.limit = parseFloat(el.value) || 0.5;
+      if (f === 'type') renderCompPanel();
+      markTolStale();
+    });
+  });
+  compRows.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => { COMP.splice(+b.getAttribute('data-del'), 1); renderCompPanel(); markTolStale(); }));
+}
+function addComp() { COMP.push({ type: 'group', start: 2, end: 3, limit: 0.5, enabled: true }); renderCompPanel(); markTolStale(); }
+function markTolStale() { if (tolStatus && tolView && tolView.classList.contains('on')) tolStatus.textContent = '参数已改，点“运行公差”'; }
+function statOf(arr) {
+  const c = (arr || []).filter(v => isFinite(v));
+  if (!c.length) return { meanUm: null, stdUm: null, maxAbsUm: null };
+  const mean = c.reduce((a, b) => a + b, 0) / c.length;
+  const std = Math.sqrt(c.reduce((a, b) => a + (b - mean) * (b - mean), 0) / c.length);
+  return { meanUm: mean, stdUm: std, maxAbsUm: Math.max.apply(null, c.map(v => Math.abs(v))) };
+}
+let _sweepGen = 0;
+function runSweep() {
+  const gen = ++_sweepGen;
+  const bl = parseFields(fvalsEl ? fvalsEl.value : ''); const fields = bl.length ? bl : [0];
+  const wlAll = activeLambdas().lambdas;
+  const cfg = {
+    mode: fmodeEl ? fmodeEl.value : 'angle', nGrid: 9,
+    lambdas: wlAll.map(w => ({ nm: w.nm, weight: w.weight == null ? 1 : w.weight })),
+    vigCoefs: vigForFields(fields), compensators: COMP.slice(),
+    objStart: parseFloat(sweepFrom ? sweepFrom.value : '1000') || 1000,
+    objEnd: parseFloat(sweepTo ? sweepTo.value : '5000') || 5000,
+    objSteps: Math.max(2, Math.min(41, parseInt(sweepN ? sweepN.value : '9', 10) || 9))
+  };
+  if (sweepStatus) sweepStatus.textContent = '扫描中…';
+  renderCompChart(null);
+  const sync = () => { try { return objectDistanceFocus(sys, fields, cfg); } catch (e) { return null; } };
+  const done = (r) => { if (gen !== _sweepGen) return; if (sweepStatus) sweepStatus.textContent = r ? '' : '扫描失败'; renderCompChart(r); };
+  if (!_tolPoolOK()) { done(sync()); return; }
+  (async () => {
+    try {
+      const res = await _runTolPool(1, { sysJSON: sys.toJSON() }, [{ kind: 'sweep', fields, cfg }]);
+      if (gen !== _sweepGen) return;
+      const r = (res && res[0] && res[0].ok) ? res[0].sweep : null;
+      done(r || sync());
+    } catch (e) { done(null); }
+  })();
+}
+function renderCompChart(r) {
+  const el = compChart; if (!el) return;
+  const W = 520, H = 180, ml = 46, mr = 16, mt = 20, mb = 34;
+  el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  if (!r || !r.obj || r.obj.length < 2) { el.innerHTML = '<text x="' + (W / 2) + '" y="' + (H / 2) + '" text-anchor="middle" fill="#9caab4" font-size="12" font-family="ui-monospace,monospace">变物距对焦：点“扫描”</text>'; return; }
+  const g = [];
+  const xs = (d) => ml + (d - r.obj[0]) / ((r.obj[r.obj.length - 1] - r.obj[0]) || 1) * (W - ml - mr);
+  let ymin = 1e30, ymax = -1e30;
+  r.perComp.forEach((arr) => arr.forEach((v) => { if (isFinite(v)) { if (v < ymin) ymin = v; if (v > ymax) ymax = v; } }));
+  if (!(ymax > ymin)) { ymin = -0.5; ymax = 0.5; }
+  const pad = (ymax - ymin) * 0.1 + 1e-6; ymin -= pad; ymax += pad;
+  const ys = (v) => mt + (1 - (v - ymin) / ((ymax - ymin) || 1)) * (H - mt - mb);
+  let rmax = 1; r.rms.forEach((v) => { if (isFinite(v) && v > rmax) rmax = v; });
+  const yr = (v) => mt + (1 - v / rmax) * (H - mt - mb);
+  g.push('<line x1="' + ml + '" y1="' + (H - mb) + '" x2="' + (W - mr) + '" y2="' + (H - mb) + '" stroke="#4F7D89"/>');
+  g.push('<line x1="' + ml + '" y1="' + mt + '" x2="' + ml + '" y2="' + (H - mb) + '" stroke="#4F7D89"/>');
+  g.push('<text x="' + ((ml + W - mr) / 2) + '" y="' + (H - 8) + '" text-anchor="middle" fill="#9caab4" font-size="10" font-family="ui-monospace,monospace">物距 (mm)</text>');
+  g.push('<text x="6" y="12" fill="#9caab4" font-size="9.5" font-family="ui-monospace,monospace">补偿行程(mm)</text>');
+  g.push('<text x="' + (W - mr) + '" y="12" text-anchor="end" fill="#6D7B86" font-size="9.5" font-family="ui-monospace,monospace">虚线=RMS(µm)</text>');
+  const cols = ['#4cc2ff', '#ffb021', '#3ddc97', '#b388ff', '#ff7a9c'];
+  r.perComp.forEach((arr, j) => {
+    const pts = arr.map((v, k) => xs(r.obj[k]).toFixed(1) + ',' + ys(v).toFixed(1)).join(' ');
+    if (arr.length >= 2) g.push('<polyline points="' + pts + '" fill="none" stroke="' + cols[j % cols.length] + '" stroke-width="1.8"/>');
+  });
+  const rp = r.rms.map((v, k) => (v == null ? '' : (xs(r.obj[k]).toFixed(1) + ',' + yr(v).toFixed(1)))).filter(Boolean).join(' ');
+  if (rp) g.push('<polyline points="' + rp + '" fill="none" stroke="#6D7B86" stroke-width="1.3" stroke-dasharray="4 3"/>');
+  el.innerHTML = g.join('');
+}
+function renderTolSVG(el, res) {
   if (!el) return;
   const W = 1000, H = 520; el.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const g = [];
@@ -720,9 +821,16 @@ function updateTol() {
   g.push(`<text x="20" y="${y}" fill="#C8D6E1" font-size="12" font-family="${mono}">名义 RMS=${fmt(res.nominalUm)}μm   阈值=${fmt(res.thresholdUm)}μm   良率=${mc.yieldPct == null ? '—' : mc.yieldPct.toFixed(1) + '%'}   均值=${fmt(mc.meanUm)}μm  σ=${fmt(mc.stdUm)}μm</text>`);
   g.push(`<text x="20" y="${y + 22}" fill="#AEBECB" font-size="11.5" font-family="${mono}">分位 P5/P50/P95 = ${fmt(mc.p5Um)} / ${fmt(mc.p50Um)} / ${fmt(mc.p95Um)} μm   最好=${fmt(mc.bestUm)}  最差=${fmt(mc.worstUm)}  失败追迹=${mc.nFailTrace}   参数数=${res.params.length}</text>`);
   g.push(`<text x="20" y="${y + 44}" fill="#AEBECB" font-size="11" font-family="${mono}">注：旋转对称·厚度/半径/nd 扰动·多波长加权；补偿器可选（移动镜组/像面；含则每次扰动后重对焦）；偏心/倾斜待扩展。</text>`);
-  if (mc.compMode) {
-    const cmTxt = (mc.compMeanUm == null) ? '—' : (mc.compMeanUm.toFixed(1) + '±' + ((mc.compStdUm || 0)).toFixed(1) + 'µm');
-    g.push(`<text x="20" y="${y + 66}" fill="#AEBECB" font-size="11" font-family="${mono}">补偿：${mc.compMode === 'group' ? '移动镜组' : '移动像面'} · 行程均值 ${cmTxt}${mc.compMaxAbsUm != null ? '（最大 ' + mc.compMaxAbsUm.toFixed(1) + 'µm）' : ''} · RMS 已在最佳对焦评估</text>`);
+  if (mc.compDesc && mc.compDesc.length) {
+    let ly = y + 66;
+    mc.compDesc.forEach((c, j) => {
+      const st = (mc.compStats && mc.compStats[j]) || {};
+      const lab = c.type === 'image' ? '移动像面' : ('移动镜组 S' + c.a + '~S' + c.b);
+      const mv = (st.meanUm == null) ? '—' : (st.meanUm.toFixed(1) + '±' + ((st.stdUm || 0)).toFixed(1) + 'µm');
+      g.push(`<text x="20" y="${ly}" fill="#AEBECB" font-size="11" font-family="${mono}">补偿${j + 1} ${lab} · 行程 ${mv}${st.maxAbsUm != null ? '（最大 ' + st.maxAbsUm.toFixed(1) + 'µm）' : ''}</text>`);
+      ly += 18;
+    });
+    g.push(`<text x="20" y="${ly}" fill="#AEBECB" font-size="10.5" font-family="${mono}">（RMS 已在补偿后最佳对焦评估）</text>`);
   }  el.innerHTML = g.join('');
 }function populateSpotSelects() {
   if (spotField) {
@@ -1767,7 +1875,7 @@ async function rebuildScene(keepCamera = false) {
     setStatus(`已载入 «${sys.name}» · 面数 ${sys.surfaces.length} · 镜片 ${lensMeshes.length} 片`, true);
   }
   renderLayout2D();   // 2D 面板常驻于 3D 上方
-  refreshActivePanel();   // 点列图/相对照度/MTF 页激活时同步刷新(含 LDM 改动、导入、刷新按钮)
+  refreshActivePanel(); renderCompPanel();   // 点列图/相对照度/MTF 页激活时同步刷新(含 LDM 改动、导入、刷新按钮)
 }
 
 // 若当前叠加面板(点列图/相对照度/MTF)处于激活态，重算并重绘。
@@ -1921,6 +2029,9 @@ if (tabMtf) tabMtf.addEventListener('click', () => { populateMtfSelects(); setPa
 if (tabAber) tabAber.addEventListener('click', () => { populateAberSelects(); setPanelTab('aber'); });
 if (tabTol) tabTol.addEventListener('click', () => { populateTolSelects(); setPanelTab('tol'); });
 if (tolRunBtn) tolRunBtn.addEventListener('click', () => updateTol());
+if (compAdd) compAdd.addEventListener('click', addComp);
+if (sweepBtn) sweepBtn.addEventListener('click', runSweep);
+renderCompPanel();
 for (const el of [tolThiSigma, tolRdySigma, tolTrials, tolThr, tolField, tolWavelength, tolComp, tolCompA, tolCompB, tolCompRange]) { if (el) el.addEventListener('change', () => { if (tolStatus) tolStatus.textContent = '参数已改，点“运行公差”'; }); }
 if (spotZoom) spotZoom.addEventListener('input', applySpotZoom);
 for (const el of [spotGrid, spotField, spotWavelength, spotAiry]) {

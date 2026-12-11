@@ -1,10 +1,10 @@
 // tol-worker.js — 公差分析的 Worker
-// 作业：
-//   kind='analyze'：buildParams + 名义RMS + 灵敏度（一次，供主线程拿 params/阈值）
-//   kind='chunk'  ：蒙特卡洛一个分块（按传入 params/trials/seed），返回 values(µm)
-//   kind='full'   ：一次性完整（回退/调试用）
+//   kind='analyze'：buildParams + 名义RMS + 灵敏度
+//   kind='chunk'  ：蒙特卡洛一个分块，返回 values + 各补偿器行程(compRaw)（主线程合并统计）
+//   kind='sweep'  ：变物距对焦扫描（objectDistanceFocus）
+//   kind='full'   ：完整（回退/调试）
 import { System } from './model.js?v=0.8.4';
-import { buildParams, nominalRmsUm, sensitivity, monteCarlo, toleranceAnalysis } from './analysis/tolerance.js?v=1.5.38';
+import { buildParams, nominalRmsUm, sensitivity, monteCarlo, toleranceAnalysis, objectDistanceFocus } from './analysis/tolerance.js?v=1.5.40';
 
 self.onmessage = (ev) => {
   const m = ev.data || {};
@@ -23,7 +23,12 @@ self.onmessage = (ev) => {
     }
     if (m.kind === 'chunk') {
       const mc = monteCarlo(sys, fields, m.params || [], cfg);
-      self.postMessage({ id, ok: true, kind: 'chunk', values: mc.values, comps: mc.comps, compMode: mc.compMode });
+      self.postMessage({ id, ok: true, kind: 'chunk', values: mc.values, compDesc: mc.compDesc, compRaw: mc.compRaw });
+      return;
+    }
+    if (m.kind === 'sweep') {
+      const r = objectDistanceFocus(sys, fields, cfg);
+      self.postMessage({ id, ok: true, kind: 'sweep', sweep: r });
       return;
     }
     if (m.kind === 'full') {
