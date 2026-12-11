@@ -781,18 +781,40 @@ function renderCompPanel() {
 }
 function addComp() { COMP.push({ type: 'group', start: 2, end: 3, limit: 0.5, enabled: true }); renderCompPanel(); markTolStale(); }
 // 对焦：按当前物距，用所选补偿器(移动镜组/像面)把中心视场光斑调到最小，并重算渐晕
-function runFocus() {
-  if (!sys || !surfaceList || !surfaceList.length) return;
-  const fields = parseFields(fvalsEl ? fvalsEl.value : ''); if (!fields.length) fields.push(0);
-  const wl = activeLambdas();
-  const cfg = { mode: fmodeEl ? fmodeEl.value : 'angle', nGrid: 9, lambdas: wl.lambdas, primary: wl.primary, compensators: COMP.slice(), vigCoefs: null, imageRange: 20 };
-  let r = null;
-  try { r = focusComps(sys, fields, cfg); } catch (e) { console.error(e); }
-  if (!r || r.meritUm == null) { setStatus('对焦失败：有效光线不足，检查补偿器组面号/限位', false); return; }
-  rebuildScene(true);        // 用新间隔重建几何/光线
-  refreshTable(0);           // 同步 LDM 厚度
-  runAutoVignette(true);     // 强制重算渐晕并重绘
-  setStatus('对焦完成：中心视场 RMS ' + r.meritUm.toFixed(2) + 'µm', true);
+let _focusBusy = false;
+async function runFocus() {
+  if (_focusBusy || !sys || !surfaceList || !surfaceList.length) return;
+  _focusBusy = true;
+  if (compFocus) compFocus.disabled = true;
+  try {
+    const fields = parseFields(fvalsEl ? fvalsEl.value : ''); if (!fields.length) fields.push(0);
+    const wl = activeLambdas();
+    const cfg = { mode: fmodeEl ? fmodeEl.value : 'angle', nGrid: 9, lambdas: wl.lambdas, primary: wl.primary, compensators: COMP.slice(), vigCoefs: null, imageRange: 20 };
+    let bestMerit = Infinity, bestThi = null, prev = Infinity, iters = 0;
+    const MAX = 40;
+    for (; iters < MAX; iters++) {
+      await new Promise(r => setTimeout(r, 0));   // 让 UI 刷新，逐步对焦
+      let r = null;
+      try { r = focusComps(sys, fields, cfg); } catch (e) { console.error(e); break; }
+      if (!r || r.meritUm == null) break;
+      const thi = sys.surfaces.map(s => s.thi);
+      if (r.meritUm < bestMerit - 1e-6) { bestMerit = r.meritUm; bestThi = thi; }
+      setStatus('对焦中… 中心视场 RMS ' + r.meritUm.toFixed(2) + ' µm (步 ' + (iters + 1) + ')', true);
+      const moved = r.deltas.some(d => Math.abs(d) > 0.002);
+      const gain = prev - r.meritUm;
+      prev = r.meritUm;
+      if (!moved || gain < 0.002) break;   // 已收敛/不再改善
+    }
+    if (bestThi) { for (let i = 0; i < sys.surfaces.length; i++) sys.surfaces[i].thi = bestThi[i]; }
+    if (!isFinite(bestMerit)) { setStatus('对焦失败：有效光线不足，检查补偿器组面号/限位', false); return; }
+    rebuildScene(true);        // 用最终位置重建几何/光线
+    refreshTable(0);           // 同步 LDM 厚度
+    runAutoVignette(true);     // 强制重算渐晕并重绘
+    setStatus('对焦完成：中心视场 RMS ' + bestMerit.toFixed(2) + 'µm · 步进 ' + (iters + 1), true);
+  } finally {
+    _focusBusy = false;
+    if (compFocus) compFocus.disabled = false;
+  }
 }
 function markTolStale() { if (tolStatus && tolView && tolView.classList.contains('on')) tolStatus.textContent = '参数已改，点“运行公差”'; }
 function statOf(arr) {
