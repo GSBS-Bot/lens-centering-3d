@@ -751,6 +751,7 @@ function runSweep() {
 }
 function renderCompChart(r) {
   const el = compChart; if (!el) return;
+  if (el.parentElement) el.parentElement.classList.toggle('on', !!(r && r.obj && r.obj.length > 1));
   const W = 520, H = 180, ml = 46, mr = 16, mt = 20, mb = 34;
   el.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
   if (!r || !r.obj || r.obj.length < 2) { el.innerHTML = '<text x="' + (W / 2) + '" y="' + (H / 2) + '" text-anchor="middle" fill="#9caab4" font-size="12" font-family="ui-monospace,monospace">变物距对焦：点“扫描”</text>'; return; }
@@ -2032,6 +2033,23 @@ if (tolRunBtn) tolRunBtn.addEventListener('click', () => updateTol());
 if (compAdd) compAdd.addEventListener('click', addComp);
 if (sweepBtn) sweepBtn.addEventListener('click', runSweep);
 renderCompPanel();
+for (const b of document.querySelectorAll('.modchip')) {
+  b.addEventListener('click', () => {
+    const pop = document.getElementById(b.getAttribute('data-target'));
+    if (!pop) return;
+    const on = !pop.classList.contains('open');
+    for (const p of document.querySelectorAll('.mod-pop')) p.classList.remove('open');
+    for (const x of document.querySelectorAll('.modchip')) x.classList.remove('active');
+    if (on) { pop.classList.add('open'); b.classList.add('active'); }
+  });
+}
+for (const c of document.querySelectorAll('.mod-close')) {
+  c.addEventListener('click', () => {
+    const pop = c.closest('.mod-pop');
+    if (pop) pop.classList.remove('open');
+    for (const x of document.querySelectorAll('.modchip')) if (x.getAttribute('data-target') === (pop && pop.id)) x.classList.remove('active');
+  });
+}
 for (const el of [tolThiSigma, tolRdySigma, tolTrials, tolThr, tolField, tolWavelength, tolComp, tolCompA, tolCompB, tolCompRange]) { if (el) el.addEventListener('change', () => { if (tolStatus) tolStatus.textContent = '参数已改，点“运行公差”'; }); }
 if (spotZoom) spotZoom.addEventListener('input', applySpotZoom);
 for (const el of [spotGrid, spotField, spotWavelength, spotAiry]) {
