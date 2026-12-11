@@ -254,14 +254,20 @@ export function objectDistanceFocus(sys, fields, cfg = {}) {
   const steps = Math.max(2, Math.min(41, cfg.objSteps || 9)) | 0;
   const baseComps = normalizedComps(sys, cfg);
   const out = { obj: [], rms: [], perComp: baseComps.map(() => []), compDesc: descComps(baseComps) };
+  // 对焦判据：中心视场（|值|最小，通常 0）光斑 RMS 最小
+  let ci = 0, cb = Infinity;
+  for (let i = 0; i < fields.length; i++) { const a = Math.abs(+fields[i] || 0); if (a < cb) { cb = a; ci = i; } }
+  const centerFields = [+fields[ci] || 0];
   const o = opt(cfg); o.mode = cfg.mode || 'angle';
+  if (o.vigCoefs && o.vigCoefs.length) o.vigCoefs = [o.vigCoefs[ci] || null];
   const work = cloneSys(sys);
   for (let k = 0; k < steps; k++) {
     const D = objStart + (objEnd - objStart) * k / (steps - 1);
-    work.objectDist = D;
+    // 物距=物面厚度（与 LDM 一致；同步 objectDist 供追迹使用）
     if (work.surfaces[0]) work.surfaces[0].thi = D;
+    work.objectDist = D;
     const cs = normalizedComps(work, cfg);
-    const r = solveComps(work, fields, o, cs);
+    const r = solveComps(work, centerFields, o, cs);
     out.obj.push(D);
     out.rms.push(r.m == null ? null : r.m * 1000);
     for (let j = 0; j < cs.length; j++) out.perComp[j].push(r.deltas[j] * 1000);

@@ -10,4 +10,4 @@ export * from './analysis/fan.js?v=1.5.18';
 export * from './analysis/aberr.js?v=1.5.25';
 export * from './analysis/illum.js?v=1.5.25';
 export * from './analysis/wavefront.js?v=1.5.16';
-export * from './analysis/tolerance.js?v=1.5.40';
+export * from './analysis/tolerance.js?v=1.5.41';

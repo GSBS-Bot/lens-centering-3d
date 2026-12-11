@@ -5,7 +5,7 @@ import { System, demoSingleElement, DEMO_LENSES, ELEMENTS } from './model.js?v=0
 import { buildSystemGroup, buildSurfaceMarker, renderLayoutSVG, layoutBadge, setTheme3D } from './geom.js?v=1.1.8';
 import { LDM } from './ldm.js?v=0.8.4';
 import { importFile, importFriendJson, exportZmx } from './import.js?v=1.5.29';
-import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus, toleranceAnalysis, summarize, objectDistanceFocus } from './trace.js?v=1.5.40';
+import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus, toleranceAnalysis, summarize, objectDistanceFocus } from './trace.js?v=1.5.41';
 import { geometricOTFComplex, diffractionLimit, sampleOtfComplex, otfFromPupil, otfFromOpd, throughFocusFromPupil, throughFocusMultiColor, throughFocusMTF, defocusWaves } from './mtf.js?v=1.5.19';
 
 const STATUS = document.querySelector('.status');
@@ -616,7 +616,7 @@ function _tolPoolOK() { return typeof Worker !== 'undefined'; }
 function _ensureTolPool(n) {
   try {
     if (!_tolPool) _tolPool = [];
-    const url = new URL('./tol-worker.js?v=1.5.40', import.meta.url);
+    const url = new URL('./tol-worker.js?v=1.5.41', import.meta.url);
     while (_tolPool.length < n) _tolPool.push({ w: new Worker(url, { type: 'module' }), busy: false });
   } catch (e) { if (!_tolPool) _tolPool = []; }
   return _tolPool;
