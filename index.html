@@ -69,9 +69,9 @@
   <h1>光学镜头模型3d可视化</h1>
   <div class="sub">浏览器端光学镜头 3D 可视化 · 纯前端零后端 &nbsp;<span class="badge">v3.0</span></div>
   <div class="stats" id="siteStats">
-    <span id="busuanzi_container_site_uv">访客 <b id="busuanzi_value_site_uv">–</b> 人</span>
+    <span id="busuanzi_container_site_uv">访客 <b id="busuanzi_site_uv">–</b> 人</span>
     <span class="sep">·</span>
-    <span id="busuanzi_container_site_pv">浏览 <b id="busuanzi_value_site_pv">–</b> 次</span>
+    <span id="busuanzi_container_site_pv">浏览 <b id="busuanzi_site_pv">–</b> 次</span>
     <span class="sep">·</span>
     <span id="siteLast">最近刷新 —</span>
   </div>
@@ -173,13 +173,13 @@
     </div>
   </div>
 </div>
-<script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+<script src="./busuanzi.min.js"></script>
 <script>
 (function () {
   var KEY = 'lens3d_stats_v1';
   var lastEl = document.getElementById('siteLast');
-  var uvEl = document.getElementById('busuanzi_value_site_uv');
-  var pvEl = document.getElementById('busuanzi_value_site_pv');
+  var uvEl = document.getElementById('busuanzi_site_uv');
+  var pvEl = document.getElementById('busuanzi_site_pv');
   function fmt(ts) { var d = new Date(ts); function p(n){return (n<10?'0':'')+n;} return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds()); }
   function isNum(v) { return /^[0-9]+$/.test((v || '').trim()); }
   var memo = null; try { memo = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
