@@ -133,6 +133,10 @@ select:hover { border-color: var(--accent); }
   transition: border-color .12s, color .12s, background .12s; }
 .fieldbar button:hover { border-color: var(--accent); color: var(--accent); }
 .fieldbar button.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.fieldbar .stepper { display: inline-flex; align-items: center; gap: 2px; }
+.fieldbar .stepper input { width: 48px; text-align: center; }
+.fieldbar .stepper .stepbtn { width: 24px; min-width: 24px; height: 26px; padding: 0; display: inline-flex;
+  align-items: center; justify-content: center; font-size: 15px; line-height: 1; }
 
 /* 面板标签页（2D 光路 / 点列图 共享 panel2d） */
 .panel-head .tabs { display: inline-flex; gap: 4px; }
@@ -401,7 +405,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible, .theme-dot
 #tolThr::-webkit-outer-spin-button, #tolThr::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 
 /* ---------- 工作F数 / 每视场光线：输入框加宽 + 隐藏调节箭头，避免数字截断 ---------- */
-.fieldbar #wfn, .fieldbar #npupil { width: 68px; -moz-appearance: textfield; }
+.fieldbar #wfn, .fieldbar #npupil { width: 48px; -moz-appearance: textfield; }
 .fieldbar #wfn::-webkit-outer-spin-button, .fieldbar #wfn::-webkit-inner-spin-button,
 .fieldbar #npupil::-webkit-outer-spin-button, .fieldbar #npupil::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 

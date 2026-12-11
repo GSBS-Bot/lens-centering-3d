@@ -2073,6 +2073,20 @@ const refreshField = () => { rebuildScene(true); };
 for (const el of [fmodeEl, fvalsEl, npupilEl, wfnEl]) {
   if (el) { el.addEventListener('input', refreshField); el.addEventListener('change', refreshField); }
 }
+for (const b of document.querySelectorAll('.stepbtn')) {
+  b.addEventListener('click', () => {
+    const el = document.getElementById(b.getAttribute('data-target')); if (!el) return;
+    const dir = +b.getAttribute('data-dir') || 0;
+    const step = parseFloat(el.getAttribute('step')) || 1;
+    const min = el.hasAttribute('min') ? parseFloat(el.getAttribute('min')) : -Infinity;
+    const max = el.hasAttribute('max') ? parseFloat(el.getAttribute('max')) : Infinity;
+    let v = parseFloat(el.value); if (!isFinite(v)) v = (el.id === 'wfn') ? 1 : 0;
+    v = Math.max(min, Math.min(max, v + dir * step));
+    const dec = (String(step).split('.')[1] || '').length;
+    el.value = +v.toFixed(dec);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
 // 点列图/相对照度/MTF 标签页：与 2D 光路共享 panel2d（可切换）
 if (tabLayout) tabLayout.addEventListener('click', () => setPanelTab('layout'));
 if (tabSpot) tabSpot.addEventListener('click', () => { populateSpotSelects(); setPanelTab('spot'); });

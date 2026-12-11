@@ -7,12 +7,12 @@
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <title>镜头数据编辑器</title>
-  <link rel="stylesheet" href="css/style.css?v=1.5.39">
+  <link rel="stylesheet" href="css/style.css?v=1.5.40">
   <script>
     // 版本自检：CDN/浏览器可能缓存 HTML（max-age=600）。拉取 version.txt（禁缓存），
     // 若与内置版本不同则用 appv 参数强制重新加载 HTML，避免看到旧版。
     (function () {
-      var APP = '3.0.16';
+      var APP = '3.0.17';
       try {
         fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })
           .then(function (r) { return r.ok ? r.text() : ''; })
@@ -88,10 +88,18 @@
 
       <div class="fieldbar sysbar" id="sysBar">
         <label title="每个视场的光线数(入瞳内,上取奇数)">光线数
-          <input id="npupil" type="number" value="15" min="1" max="33" step="2">
+          <span class="stepper">
+            <button class="stepbtn" type="button" data-target="npupil" data-dir="-1" title="减少">−</button>
+            <input id="npupil" type="number" value="15" min="1" max="33" step="2">
+            <button class="stepbtn" type="button" data-target="npupil" data-dir="1" title="增加">＋</button>
+          </span>
         </label>
         <label title="像方工作F/#：入瞳直径=|EFL|/F#">工作F数
-          <input id="wfn" type="number" value="8" placeholder="空=由光阑定" min="0.5" step="0.1">
+          <span class="stepper">
+            <button class="stepbtn" type="button" data-target="wfn" data-dir="-1" title="减少">−</button>
+            <input id="wfn" type="number" value="8" placeholder="空=由光阑定" min="0.5" step="0.1">
+            <button class="stepbtn" type="button" data-target="wfn" data-dir="1" title="增加">＋</button>
+          </span>
         </label>
         <button id="autoVig" type="button" title="按净口径/半孔径自动计算逐视场渐晕(被渐晕光线不显示)">自动渐晕</button>
         <button id="refreshBtn" type="button" title="一键刷新：表格/2D/3D/当前图表(点列图/相对照度/MTF) 全部重渲染">刷新</button>
@@ -217,6 +225,6 @@
       </section>
     </main>
   </div>
-  <script type="module" src="js/main.js?v=1.5.46"></script>
+  <script type="module" src="js/main.js?v=1.5.47"></script>
 </body>
 </html>
