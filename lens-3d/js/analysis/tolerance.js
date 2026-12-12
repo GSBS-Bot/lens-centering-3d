@@ -4,7 +4,7 @@
 // 补偿：每个样本先解补偿器（多个 δ，坐标下降+黄金分割，带 ±limit）到最佳对焦，再评估残余 RMS。
 // 纯计算、无 DOM，可在 Worker/Node 直接跑。
 import { System } from '../model.js?v=0.8.4';
-import { traceSpot } from './spot.js?v=1.5.16';
+import { traceSpot } from './spot.js?v=1.5.17';
 import { indexOf } from '../core/glass.js?v=1.5.16';
 
 const LAM_D = 0.58756, LAM_F = 0.48613, LAM_C = 0.65627;

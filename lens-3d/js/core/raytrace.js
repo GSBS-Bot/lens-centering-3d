@@ -1,10 +1,22 @@
 // core/raytrace.js — 单条光线追迹与一阶量（EFL/BFL/F#、入瞳、光束口径）
 import { radiusToCurv } from '../model.js?v=0.8.4';
 import { LAM_D, indexOf } from './glass.js?v=1.5.16';
-import { opticalSurfaces, intersect3, surfaceNormal3, refract3 } from './surface.js?v=1.5.16';
+import { opticalSurfaces, intersect3, surfaceNormal3, refract3 } from './surface.js?v=1.5.17';
 
+
+function rotApply(R, v) {
+  return [R[0][0] * v[0] + R[0][1] * v[1] + R[0][2] * v[2],
+          R[1][0] * v[0] + R[1][1] * v[1] + R[1][2] * v[2],
+          R[2][0] * v[0] + R[2][1] * v[1] + R[2][2] * v[2]];
+}
+function rotApplyT(R, v) {
+  return [R[0][0] * v[0] + R[1][0] * v[1] + R[2][0] * v[2],
+          R[0][1] * v[0] + R[1][1] * v[1] + R[2][1] * v[2],
+          R[0][2] * v[0] + R[1][2] * v[1] + R[2][2] * v[2]];
+}
 
 // 3D 全光线追迹：返回逐面命中点 [x,y,z]、像面(x,y)、光程 opl 与渐晕/未命中信息。
+// 每面可带 decenter(decX/decY) + tilt(tiltX/Y/Z，绕顶点)；无偏心/倾斜时走原快路径。
 export function traceRay3(sys, surfaceList, P0, D0, lam, ignoreAp, noCollect) {
   const S = opticalSurfaces(sys, surfaceList);
   let P = [P0[0], P0[1], P0[2]], D = [D0[0], D0[1], D0[2]];
@@ -14,20 +26,36 @@ export function traceRay3(sys, surfaceList, P0, D0, lam, ignoreAp, noCollect) {
   let opl = 0;                                              // 光程 Σ n·L（从起点到最后一个折射面）
   for (let i = 0; i < S.length; i++) {
     const si = S[i];
-    const hit = intersect3(P, D, si.z, si.shape);
-    if (!hit) return { ok: false, hits, pts, opl, lastHit: P, blockedAt: i, why: 'miss', imageX: null, imageY: null };
-    opl += n * Math.hypot(hit[0] - P[0], hit[1] - P[1], hit[2] - P[2]);   // 介质 = 入射侧折射率
-    if (!noCollect) { pts.push([hit[0], hit[1], hit[2]]); hits.push({ i: si.i, z: si.z, x: hit[0], y: hit[1] }); }
+    let hitG, hitL;
+    if (si.moved) {
+      const V = [si.decX, si.decY, si.z];
+      let pl = [P[0] - V[0], P[1] - V[1], P[2] - V[2]];
+      let dl = D;
+      if (si.R) { pl = rotApplyT(si.R, pl); dl = rotApplyT(si.R, D); }
+      const hl = intersect3(pl, dl, 0, si.shape);
+      if (!hl) return { ok: false, hits, pts, opl, lastHit: P, blockedAt: i, why: 'miss', imageX: null, imageY: null };
+      hitL = hl;
+      if (si.R) { const g = rotApply(si.R, hl); hitG = [g[0] + V[0], g[1] + V[1], g[2] + V[2]]; }
+      else hitG = [hl[0] + V[0], hl[1] + V[1], hl[2] + V[2]];
+    } else {
+      const h = intersect3(P, D, si.z, si.shape);
+      if (!h) return { ok: false, hits, pts, opl, lastHit: P, blockedAt: i, why: 'miss', imageX: null, imageY: null };
+      hitG = h; hitL = [h[0], h[1], h[2] - si.z];
+    }
+    opl += n * Math.hypot(hitG[0] - P[0], hitG[1] - P[1], hitG[2] - P[2]);   // 介质 = 入射侧折射率
+    if (!noCollect) { pts.push([hitG[0], hitG[1], hitG[2]]); hits.push({ i: si.i, z: si.z, x: hitG[0], y: hitG[1] }); }
     const semi = sys.surfaces[si.i].semi ?? sys.surfaces[si.i].mSemi ?? Infinity;
-    const rh = Math.hypot(hit[0], hit[1]);
+    const rh = si.moved ? Math.hypot(hitL[0], hitL[1]) : Math.hypot(hitG[0], hitG[1]);
     if (!ignoreAp && isFinite(semi) && rh > semi * 1.0000001)
-      return { ok: false, hits, pts, opl, lastHit: hit, blockedAt: i, why: 'vign', imageX: null, imageY: null, vignetted: true };
+      return { ok: false, hits, pts, opl, lastHit: hitG, blockedAt: i, why: 'vign', imageX: null, imageY: null, vignetted: true };
     const n2 = indexOf(si.glass, lam);
-    const Nn = surfaceNormal3(hit[0], hit[1], si.shape);
+    let Nn;
+    if (si.moved) { const Nl = surfaceNormal3(hitL[0], hitL[1], si.shape); Nn = si.R ? rotApply(si.R, Nl) : Nl; }
+    else Nn = surfaceNormal3(hitG[0], hitG[1], si.shape);
     const D2 = refract3(D, Nn, n, n2);
-    if (!D2) return { ok: false, hits, pts, opl, lastHit: hit, blockedAt: i, why: 'tir', imageX: null, imageY: null };
+    if (!D2) return { ok: false, hits, pts, opl, lastHit: hitG, blockedAt: i, why: 'tir', imageX: null, imageY: null };
     const L = Math.hypot(D2[0], D2[1], D2[2]); D = [D2[0] / L, D2[1] / L, D2[2] / L];
-    P = hit; n = n2;
+    P = hitG; n = n2;
   }
   let imageX = null, imageY = null;
   if (Math.abs(D[2]) > 1e-9) {

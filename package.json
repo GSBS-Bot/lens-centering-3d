@@ -8,6 +8,9 @@
     "bench:snapshot": "node bench/prep.mjs && node bench/snapshot.mjs",
     "bench:optiland": "python bench/optiland_ref.py",
     "bench:compare": "node bench/compare.mjs",
-    "bench:regress": "node bench/prep.mjs && node bench/regress.mjs bench/.tmp/regress.json"
+    "bench:regress": "node bench/prep.mjs && node bench/regress.mjs bench/.tmp/regress.json",
+    "test:tol": "node bench/prep.mjs && node bench/tol_selftest.mjs",
+    "test:dec-tilt": "node bench/prep.mjs && node bench/dec_tilt_selftest.mjs",
+    "test": "node bench/prep.mjs && node bench/tol_selftest.mjs && node bench/dec_tilt_selftest.mjs"
   }
 }

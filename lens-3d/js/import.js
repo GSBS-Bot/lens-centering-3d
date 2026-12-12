@@ -71,6 +71,11 @@ export function parseZmx(text) {
         }
         break;
       }
+      case 'XDE': if (cur) cur.decX = parseFloat(rest[0]) || 0; break;              // 偏心 X (mm)
+      case 'YDE': if (cur) cur.decY = parseFloat(rest[0]) || 0; break;              // 偏心 Y (mm)
+      case 'ADE': if (cur) cur.tiltX = parseFloat(rest[0]) || 0; break;             // 倾斜 绕X (度)
+      case 'BDE': if (cur) cur.tiltY = parseFloat(rest[0]) || 0; break;             // 倾斜 绕Y (度)
+      case 'CDE': if (cur) cur.tiltZ = parseFloat(rest[0]) || 0; break;             // 倾斜 绕Z (度)
       case 'DIAM': if (cur) cur.semi = parseFloat(rest[0]); break;                 // 净口径 CA（通光半口径）
       case 'MDIA': case 'MEMA': if (cur) cur.mSemi = parseFloat(rest[0]); break;    // 机械半直径
       case 'SCAA': case 'SCYA': case 'SCAX': break;                                // 非圆形通光，暂忽略
@@ -335,6 +340,11 @@ export function exportZmx(sys, opts = {}) {
     const c = (s.radius && isFinite(s.radius) && s.radius !== 0) ? 1 / s.radius : 0;
     L.push('  CURV ' + znum(c));
     L.push('  DISZ ' + ((s.thi == null || !isFinite(s.thi) || s.thi > 1e9) ? 'INFINITY' : znum(s.thi)));
+    if (s.decX) L.push('  XDE ' + znum(s.decX));
+    if (s.decY) L.push('  YDE ' + znum(s.decY));
+    if (s.tiltX) L.push('  ADE ' + znum(s.tiltX));
+    if (s.tiltY) L.push('  BDE ' + znum(s.tiltY));
+    if (s.tiltZ) L.push('  CDE ' + znum(s.tiltZ));
     if (i > 0 && s.glass && !/^AIR$/i.test(s.glass)) {
       const g = glassNDVD(s.glass);
       L.push(`  GLAS ${g.name} 0 0 ${g.nd == null ? '' : znum(g.nd)} ${g.vd == null ? '' : znum(g.vd)} 0`);

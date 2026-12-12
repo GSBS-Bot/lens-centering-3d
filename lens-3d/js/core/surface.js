@@ -1,6 +1,19 @@
 // core/surface.js — 面型几何与折射（2D 子午 + 3D 全空间）
 // 纯函数层：矢高/求交/法向/斯涅尔折射；输入面形状 {c,k,asph} 与全局坐标，不依赖模型层。
 
+// 绕 X→Y→Z 的旋转矩阵 R = Rz·Ry·Rx（角度单位：度）。局部系→全局：g = V + R·l。
+export function rotMatXYZ(rxDeg, ryDeg, rzDeg) {
+  const d = Math.PI / 180;
+  const cx = Math.cos(rxDeg * d), sx = Math.sin(rxDeg * d);
+  const cy = Math.cos(ryDeg * d), sy = Math.sin(ryDeg * d);
+  const cz = Math.cos(rzDeg * d), sz = Math.sin(rzDeg * d);
+  return [
+    [cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx],
+    [sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx],
+    [-sy, cy * sx, cy * cx],
+  ];
+}
+
 // 带 WeakMap 记忆：同一 surfaceList 数组(每次 rebuildScene 新建)只构建一次，
 // 避免逐条光线重建（MTF 上万条光线时这是主要分配来源）。
 const _SURF_CACHE = new WeakMap();
@@ -10,7 +23,16 @@ export function opticalSurfaces(sys, surfaceList) {
   if (c && c.sys === sys) return c.S;
   const S = [];
   for (let i = 1; i < sys.surfaces.length - 1; i++) {
-    S.push({ i, z: surfaceList[i].z, shape: sys.surfaces[i].toShape(), glass: sys.surfaces[i].glass });
+    const sf = sys.surfaces[i];
+    const decX = +sf.decX || 0, decY = +sf.decY || 0;
+    const tiltX = +sf.tiltX || 0, tiltY = +sf.tiltY || 0, tiltZ = +sf.tiltZ || 0;
+    const hasTilt = !!(tiltX || tiltY || tiltZ);
+    S.push({
+      i, z: surfaceList[i].z, shape: sf.toShape(), glass: sf.glass,
+      decX, decY, tiltX, tiltY, tiltZ,
+      moved: !!(decX || decY || hasTilt),
+      R: hasTilt ? rotMatXYZ(tiltX, tiltY, tiltZ) : null,
+    });
   }
   _SURF_CACHE.set(surfaceList, { sys, S });
   return S;
