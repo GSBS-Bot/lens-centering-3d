@@ -2,7 +2,7 @@
 import { LAM_D } from '../core/glass.js?v=1.5.16';
 import { opticalSurfaces } from '../core/surface.js?v=1.5.17';
 import { traceRay3, firstOrder } from '../core/raytrace.js?v=1.5.17';
-import { traceFieldBundle } from '../core/beam.js?v=1.5.18';
+import { traceFieldBundle } from '../core/beam.js?v=1.5.19';
 
 
 // 3×3 线性方程求解(M·x=Y)，奇异返回 null（用于波前的活塞+倾斜最小二乘）

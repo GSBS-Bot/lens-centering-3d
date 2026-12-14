@@ -5,7 +5,7 @@ import { System, demoSingleElement, DEMO_LENSES, ELEMENTS } from './model.js?v=0
 import { buildSystemGroup, buildSurfaceMarker, renderLayoutSVG, layoutBadge, setTheme3D } from './geom.js?v=1.1.10';
 import { LDM } from './ldm.js?v=0.8.5';
 import { importFile, importFriendJson, exportZmx } from './import.js?v=1.5.30';
-import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus, toleranceAnalysis, summarize, focusComps } from './trace.js?v=1.5.44';
+import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus, toleranceAnalysis, summarize, focusComps } from './trace.js?v=1.5.45';
 import { geometricOTFComplex, diffractionLimit, sampleOtfComplex, otfFromPupil, otfFromOpd, throughFocusFromPupil, throughFocusMultiColor, throughFocusMTF, defocusWaves } from './mtf.js?v=1.5.19';
 
 const STATUS = document.querySelector('.status');
@@ -628,7 +628,7 @@ function _tolPoolOK() { return typeof Worker !== 'undefined'; }
 function _ensureTolPool(n) {
   try {
     if (!_tolPool) _tolPool = [];
-    const url = new URL('./tol-worker.js?v=1.5.44', import.meta.url);
+    const url = new URL('./tol-worker.js?v=1.5.45', import.meta.url);
     while (_tolPool.length < n) _tolPool.push({ w: new Worker(url, { type: 'module' }), busy: false });
   } catch (e) { if (!_tolPool) _tolPool = []; }
   return _tolPool;
@@ -1566,7 +1566,7 @@ function renderMtfSVG(el, d) {
 // ---- P0b：MTF 离焦曲线（真实波前瞳函数 + 离焦相位扫描）----
 // ---------- 离焦 MTF 加速：B(缓存) + C(Worker 并行) ----------
 const _USE_WORKERS = true;
-const _FOCUS_VER = '1.5.27';
+const _FOCUS_VER = '1.5.28';
 let _mtfGen = 0;
 let _focusPool = null;
 let _focusCores = 0;

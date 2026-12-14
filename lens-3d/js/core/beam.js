@@ -122,7 +122,8 @@ export function traceFieldBundle(sys, surfaceList, o) {
   const stopI = sys.stopIndex;
   const st = sys.surfaces[stopI];
   const stopSemi = st?.semi ?? st?.mSemi ?? 1e-3;
-  const stopCenterY = +(st?.decY || 0);   // 光阑中心 Y（偏心光阑：瞄准到其中心而非全局 y=0）
+  const stopCenterX = +(st?.decX || 0);   // 光阑中心 X/Y（偏心光阑：瞄准到其中心而非全局 0）
+  const stopCenterY = +(st?.decY || 0);
   const mode = o.mode === 'height' ? 'height' : 'angle';
   const fv = o.field ?? 0;
   const zStart = S[0].z - Math.max(8, Math.abs(S[0].z) * 0.08);
@@ -133,19 +134,35 @@ export function traceFieldBundle(sys, surfaceList, o) {
   const finite = isFinite(sys.objectDist) && sys.objectDist > 0 && sys.objectDist < 1e7;
   const zObj = finite ? S[0].z - sys.objectDist : null;
 
-  const stopYOf = (r) => { if (!r || !r.ok) return null; const h = r.hits.find(q => q.i === stopI); return h ? h.y : null; };
+  const stopHit = (r) => { if (!r || !r.ok) return null; return r.hits.find(q => q.i === stopI) || null; };
+  const stopYOf = (r) => { const h = stopHit(r); return h ? h.y : null; };
+  const stopXOf = (r) => { const h = stopHit(r); return h ? h.x : null; };
   const imageYOf = (tr) => tr ? tr.imageY : null;
+
+  // 是否需要 X 向瞄准：光阑 X 偏心，或任一面有 X 偏心/倾斜（否则保持原 1D 子午瞄准，零额外开销）
+  let needXAim = Math.abs(stopCenterX) > 1e-9;
+  if (!needXAim) for (const s of sys.surfaces) { if ((+s.decX || 0) || (+s.tiltX || 0) || (+s.tiltY || 0) || (+s.tiltZ || 0)) { needXAim = true; break; } }
 
   let chief = null, param = 0;         // param: 无穷远=入瞳y偏移；有限=物高
   if (!finite) {
     const chiefAt = (deg) => {
       const ang = deg * Math.PI / 180;
       const dir = [0, Math.sin(ang), Math.cos(ang)];
-      const f = (a) => traceRay3(sys, surfaceList, [0, a, zStart], dir, lam, true);
-      const a = solveMono(f, stopCenterY, -Math.tan(ang) * (stopZ - zStart), Math.max(60, Math.abs(deg) * 2 + 40), stopYOf);
+      const spanY = Math.max(60, Math.abs(deg) * 2 + 40);
+      let a = solveMono((aa) => traceRay3(sys, surfaceList, [0, aa, zStart], dir, lam, true),
+        stopCenterY, -Math.tan(ang) * (stopZ - zStart), spanY, stopYOf);
       if (a == null) return null;
-      const tr = traceRay3(sys, surfaceList, [0, a, zStart], dir, lam, true);
-      tr._a = a; tr._theta = deg; tr._finite = false; tr._zStart = zStart; tr._zEP = zEP; tr._zObj = null; tr._epd = epd;
+      let x = 0;
+      if (needXAim) {   // Y/X 交替求解：让主光线穿过偏心/倾斜光阑的中心 (decX,decY)
+        for (let it = 0; it < 6; it++) {
+          const ay = solveMono((aa) => traceRay3(sys, surfaceList, [x, aa, zStart], dir, lam, true), stopCenterY, a, spanY, stopYOf);
+          if (ay != null) a = ay;
+          const ax = solveMono((xx) => traceRay3(sys, surfaceList, [xx, a, zStart], dir, lam, true), stopCenterX, x, 50, stopXOf);
+          if (ax != null) x = ax;
+        }
+      }
+      const tr = traceRay3(sys, surfaceList, [x, a, zStart], dir, lam, true);
+      tr._a = a; tr._x = x; tr._theta = deg; tr._finite = false; tr._zStart = zStart; tr._zEP = zEP; tr._zObj = null; tr._epd = epd;
       return tr;
     };
     let thetaDeg;
@@ -161,12 +178,22 @@ export function traceFieldBundle(sys, surfaceList, o) {
   } else {
     const finiteChief = (h) => {
       const gs = -h / (stopZ - zObj);
-      const f = (s) => { const L = Math.hypot(s, 1); return traceRay3(sys, surfaceList, [0, h, zObj], [0, s / L, 1 / L], lam, true); };
-      const s = solveMono(f, stopCenterY, gs, 2, stopYOf);
-      if (s == null) return null;
-      const L = Math.hypot(s, 1);
-      const tr = traceRay3(sys, surfaceList, [0, h, zObj], [0, s / L, 1 / L], lam, true);
-      tr._h = h; tr._theta = Math.atan2(h, zEP - zObj) * 180 / Math.PI; tr._finite = true; tr._zStart = zStart; tr._zEP = zEP; tr._zObj = zObj; tr._epd = epd;
+      let sy = solveMono((ss) => { const L = Math.hypot(ss, 1); return traceRay3(sys, surfaceList, [0, h, zObj], [0, ss / L, 1 / L], lam, true); },
+        stopCenterY, gs, 2, stopYOf);
+      if (sy == null) return null;
+      let sx = 0;
+      if (needXAim) {
+        sx = stopCenterX / (stopZ - zObj || 1);
+        for (let it = 0; it < 6; it++) {
+          const ay = solveMono((ss) => { const L = Math.hypot(sx, ss, 1); return traceRay3(sys, surfaceList, [0, h, zObj], [sx / L, ss / L, 1 / L], lam, true); }, stopCenterY, sy, 2, stopYOf);
+          if (ay != null) sy = ay;
+          const ax = solveMono((ss) => { const L = Math.hypot(ss, sy, 1); return traceRay3(sys, surfaceList, [0, h, zObj], [ss / L, sy / L, 1 / L], lam, true); }, stopCenterX, sx, 2, stopXOf);
+          if (ax != null) sx = ax;
+        }
+      }
+      const L = Math.hypot(sx, sy, 1);
+      const tr = traceRay3(sys, surfaceList, [0, h, zObj], [sx / L, sy / L, 1 / L], lam, true);
+      tr._h = h; tr._sx = sx; tr._sy = sy; tr._theta = Math.atan2(h, zEP - zObj) * 180 / Math.PI; tr._finite = true; tr._zStart = zStart; tr._zEP = zEP; tr._zObj = zObj; tr._epd = epd;
       return tr;
     };
     let h;
@@ -192,11 +219,12 @@ export function traceFieldBundle(sys, surfaceList, o) {
     let P0, D0;
     if (finite) {
       P0 = [0, param, zObj];
-      const dx = px * epd / 2, dy = py * epd / 2 - param, dz = zEP - zObj;
+      const dx = stopCenterX + px * epd / 2, dy = stopCenterY + py * epd / 2 - param, dz = zEP - zObj;
       const L = Math.hypot(dx, dy, dz) || 1; D0 = [dx / L, dy / L, dz / L];
     } else {
       const ang = (chief && chief._theta != null ? chief._theta : 0) * Math.PI / 180;
-      P0 = [px * epd / 2, param + py * epd / 2, zStart]; D0 = [0, Math.sin(ang), Math.cos(ang)];
+      const xC = (chief && chief._x) || 0;
+      P0 = [xC + px * epd / 2, param + py * epd / 2, zStart]; D0 = [0, Math.sin(ang), Math.cos(ang)];
     }
     const tr = traceRay3(sys, surfaceList, P0, D0, lam, false);
     if (tr.vignetted) {
@@ -211,7 +239,7 @@ export function traceFieldBundle(sys, surfaceList, o) {
   const toOut = (tr) => tr ? { pts: tr.pts, ok: tr.ok, imageX: tr.imageX, imageY: tr.imageY, blockedAt: tr.blockedAt, vignetted: !!tr.vignetted } : null;
   return {
     mode, field: fv, stopSemi, stopZ, epd, finite, nSample, nVig, nTrace,
-    chief: chief ? { ...toOut(chief), _theta: chief._theta, _a: chief._a, _h: chief._h, _finite: chief._finite, _zStart: chief._zStart, _zEP: chief._zEP, _zObj: chief._zObj } : null,
+    chief: chief ? { ...toOut(chief), _theta: chief._theta, _a: chief._a, _x: chief._x, _h: chief._h, _sx: chief._sx, _sy: chief._sy, _finite: chief._finite, _zStart: chief._zStart, _zEP: chief._zEP, _zObj: chief._zObj } : null,
     rays, vigCoef: vc,
   };
 }
@@ -236,15 +264,18 @@ export function autoVignette(sys, surfaceList, cfg = {}) {
     const zObj = c ? c._zObj : null;
     const zEP = c ? c._zEP : 0;
     const z0 = c ? c._zStart : zStart;
+    const stopS = sys.surfaces[sys.stopIndex] || {};
+    const cx = +(stopS.decX || 0), cy = +(stopS.decY || 0);
+    const xC = c ? (c._x || 0) : 0;
     const blocked = (px, py) => {
       let P0, D0;
       if (finite) {
         P0 = [0, aC, zObj];
-        const dx = px * epd / 2, dy = py * epd / 2 - aC, dz = zEP - zObj;
+        const dx = cx + px * epd / 2, dy = cy + py * epd / 2 - aC, dz = zEP - zObj;
         const L = Math.hypot(dx, dy, dz) || 1; D0 = [dx / L, dy / L, dz / L];
       } else {
         const ang = theta * Math.PI / 180;
-        P0 = [px * epd / 2, aC + py * epd / 2, z0]; D0 = [0, Math.sin(ang), Math.cos(ang)];
+        P0 = [xC + px * epd / 2, aC + py * epd / 2, z0]; D0 = [0, Math.sin(ang), Math.cos(ang)];
       }
       const tr = traceRay3(sys, surfaceList, P0, D0, lam, false);
       return !tr.ok || tr.vignetted;

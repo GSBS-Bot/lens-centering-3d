@@ -4,7 +4,7 @@
 //   kind='sweep'  ：变物距对焦扫描（objectDistanceFocus）
 //   kind='full'   ：完整（回退/调试）
 import { System } from './model.js?v=0.8.4';
-import { buildParams, nominalRmsUm, sensitivity, monteCarlo, toleranceAnalysis, objectDistanceFocus } from './analysis/tolerance.js?v=1.5.44';
+import { buildParams, nominalRmsUm, sensitivity, monteCarlo, toleranceAnalysis, objectDistanceFocus } from './analysis/tolerance.js?v=1.5.45';
 
 self.onmessage = (ev) => {
   const m = ev.data || {};

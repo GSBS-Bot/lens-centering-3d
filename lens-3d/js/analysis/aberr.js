@@ -2,7 +2,7 @@
 import { LAM_D, indexOf } from '../core/glass.js?v=1.5.16';
 import { opticalSurfaces } from '../core/surface.js?v=1.5.17';
 import { traceRay3, firstOrder } from '../core/raytrace.js?v=1.5.17';
-import { traceFieldBundle } from '../core/beam.js?v=1.5.18';
+import { traceFieldBundle } from '../core/beam.js?v=1.5.19';
 
 
 // ---- 近轴主光线像高：主光线(过入瞳中心)的近轴追迹（与 Zemax「参考高度」一致）----
