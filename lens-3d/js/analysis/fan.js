@@ -2,7 +2,7 @@
 import { LAM_D } from '../core/glass.js?v=1.5.16';
 import { opticalSurfaces } from '../core/surface.js?v=1.5.17';
 import { traceRay3 } from '../core/raytrace.js?v=1.5.17';
-import { traceFieldBundle } from '../core/beam.js?v=1.5.17';
+import { traceFieldBundle } from '../core/beam.js?v=1.5.18';
 
 
 // ---- 光扇图(Ray Fan)：某视场/波长，沿子午(px=0, py 扫描)与弧矢(py=0, px 扫描)采样，

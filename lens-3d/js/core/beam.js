@@ -122,6 +122,7 @@ export function traceFieldBundle(sys, surfaceList, o) {
   const stopI = sys.stopIndex;
   const st = sys.surfaces[stopI];
   const stopSemi = st?.semi ?? st?.mSemi ?? 1e-3;
+  const stopCenterY = +(st?.decY || 0);   // 光阑中心 Y（偏心光阑：瞄准到其中心而非全局 y=0）
   const mode = o.mode === 'height' ? 'height' : 'angle';
   const fv = o.field ?? 0;
   const zStart = S[0].z - Math.max(8, Math.abs(S[0].z) * 0.08);
@@ -141,7 +142,7 @@ export function traceFieldBundle(sys, surfaceList, o) {
       const ang = deg * Math.PI / 180;
       const dir = [0, Math.sin(ang), Math.cos(ang)];
       const f = (a) => traceRay3(sys, surfaceList, [0, a, zStart], dir, lam, true);
-      const a = solveMono(f, 0, -Math.tan(ang) * (stopZ - zStart), Math.max(60, Math.abs(deg) * 2 + 40), stopYOf);
+      const a = solveMono(f, stopCenterY, -Math.tan(ang) * (stopZ - zStart), Math.max(60, Math.abs(deg) * 2 + 40), stopYOf);
       if (a == null) return null;
       const tr = traceRay3(sys, surfaceList, [0, a, zStart], dir, lam, true);
       tr._a = a; tr._theta = deg; tr._finite = false; tr._zStart = zStart; tr._zEP = zEP; tr._zObj = null; tr._epd = epd;
@@ -161,7 +162,7 @@ export function traceFieldBundle(sys, surfaceList, o) {
     const finiteChief = (h) => {
       const gs = -h / (stopZ - zObj);
       const f = (s) => { const L = Math.hypot(s, 1); return traceRay3(sys, surfaceList, [0, h, zObj], [0, s / L, 1 / L], lam, true); };
-      const s = solveMono(f, 0, gs, 2, stopYOf);
+      const s = solveMono(f, stopCenterY, gs, 2, stopYOf);
       if (s == null) return null;
       const L = Math.hypot(s, 1);
       const tr = traceRay3(sys, surfaceList, [0, h, zObj], [0, s / L, 1 / L], lam, true);
