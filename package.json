@@ -1,6 +1,6 @@
 {
   "name": "lens-centering-3d",
-  "version": "3.0.24",
+  "version": "3.0.25",
   "private": true,
   "main": "desktop/main.cjs",
   "description": "开发用脚本（bench 回归/对拍）与 Electron 桌面壳。站点本身纯静态、无需构建；本文件不参与页面部署。",

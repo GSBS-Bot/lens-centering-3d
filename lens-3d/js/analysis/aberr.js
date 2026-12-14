@@ -101,6 +101,37 @@ export function fieldAberrations(sys, surfaceList, cfg = {}) {
   return { mode, efl, wl: lambdas.map(w => ({ nm: w.nm, color: w.color })), items };
 }
 
+// ---- 垂轴色差(倍率色差/横向色差)：各波长主光线像高相对主波长的差(µm)，逐视场 ----
+export function lateralColor(sys, surfaceList, cfg = {}) {
+  const mode = cfg.mode === 'height' ? 'height' : 'angle';
+  const lambdas = (cfg.lambdas && cfg.lambdas.length) ? cfg.lambdas : [{ nm: (cfg.lambdaUm ?? LAM_D) * 1000, color: '#ffb300' }];
+  const list = (cfg.fields && cfg.fields.length) ? cfg.fields : [0];
+  const efl = (firstOrder(sys, surfaceList, lambdas[0].nm / 1000) || {}).efl || 0;
+  let pi = 0;
+  if (cfg.primaryNm != null) { const k = lambdas.findIndex(w => Math.abs(w.nm - cfg.primaryNm) < 1e-6); if (k >= 0) pi = k; }
+  else if (cfg.primary != null) pi = Math.max(0, Math.min(lambdas.length - 1, cfg.primary | 0));
+  const chiefY = (thetaDeg, nm) => {
+    const b = traceFieldBundle(sys, surfaceList, { mode: 'angle', field: thetaDeg, nPupil: 1, lambdaUm: nm / 1000 });
+    const c = b.chief;
+    return (c && c.imageY != null && isFinite(c.imageY)) ? c.imageY : null;
+  };
+  const series = lambdas.map(w => ({ nm: w.nm, color: w.color, dy: [] }));
+  for (const fv of list) {
+    const theta = (mode === 'height') ? Math.atan(fv / (Math.abs(efl) > 1e-9 ? efl : 1)) * 180 / Math.PI : fv;
+    const ys = lambdas.map(w => chiefY(theta, w.nm));
+    const ref = ys[pi];
+    for (let i = 0; i < lambdas.length; i++) {
+      const y = ys[i];
+      series[i].dy.push((y == null || ref == null) ? null : (y - ref) * 1000);   // mm -> µm，相对主波长
+    }
+  }
+  return {
+    mode, efl, fields: list.slice(),
+    wl: lambdas.map(w => ({ nm: w.nm, color: w.color })),
+    primaryNm: lambdas[pi] ? lambdas[pi].nm : null, series,
+  };
+}
+
 // ---- 纵向球差(LSA)：轴上视场，逐波长沿子午方向扫描入瞳高度 ----
 // 对齐友站(lens-bench)口径：每条光线与光轴的交点 z 减去【像面 z】即 LSA(mm)，
 // 因此近轴端不归零——该偏移 = 近轴焦点相对像面(含离焦与轴向色差)。

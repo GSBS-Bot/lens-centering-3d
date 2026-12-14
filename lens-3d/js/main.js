@@ -5,7 +5,7 @@ import { System, demoSingleElement, DEMO_LENSES, ELEMENTS } from './model.js?v=0
 import { buildSystemGroup, buildSurfaceMarker, renderLayoutSVG, layoutBadge, setTheme3D } from './geom.js?v=1.1.10';
 import { LDM } from './ldm.js?v=0.8.6';
 import { importFile, importFriendJson, exportZmx } from './import.js?v=1.5.31';
-import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus, toleranceAnalysis, summarize, focusComps } from './trace.js?v=1.5.45';
+import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus, toleranceAnalysis, summarize, focusComps, lateralColor } from './trace.js?v=1.5.46';
 import { geometricOTFComplex, diffractionLimit, sampleOtfComplex, otfFromPupil, otfFromOpd, throughFocusFromPupil, throughFocusMultiColor, throughFocusMTF, defocusWaves } from './mtf.js?v=1.5.19';
 
 const STATUS = document.querySelector('.status');
@@ -1047,7 +1047,7 @@ function updateAber() {
     const res = longitudinalAberration(sys, surfaceList, { lambdas: wlList, nGrid: Math.max(41, nGrid) });
     renderAberLsaSVG(aberMain, res, pri.nm);
   } else {
-    // 场曲/畸变：0→最大视场均匀采样（否则只有设计视场几个点，曲线是折线）
+    // 场曲/畸变/垂轴色差：0→最大视场均匀采样（否则只有设计视场几个点，曲线是折线）
     let fields;
     if (fsel === 'all') {
       let fmax = Math.max(...baseList.map(Math.abs), 0);
@@ -1059,8 +1059,13 @@ function updateAber() {
       for (const f of baseList) set.add(Math.abs(f));
       fields = [...set].sort((a, b) => a - b);
     } else fields = [+fsel];
-    const res = fieldAberrations(sys, surfaceList, { mode, fields, lambdas: wlList });
-    renderAberFdSVG(aberMain, res, mode, pri.nm);
+    if (type === 'lca') {
+      const res = lateralColor(sys, surfaceList, { mode, fields, lambdas: wlAll, primaryNm: pri.nm });
+      renderAberLcaSVG(aberMain, res, mode, pri.nm);
+    } else {
+      const res = fieldAberrations(sys, surfaceList, { mode, fields, lambdas: wlList });
+      renderAberFdSVG(aberMain, res, mode, pri.nm);
+    }
   }
 }
 function renderAberFanSVG(el, fans, wlList, mode, primaryNm) {
@@ -1296,6 +1301,65 @@ function renderAberLsaSVG(el, res, primaryNm) {
 
 
 // ---- 相对照度（一维）: 逐视场采样 -> 曲线 ----
+function renderAberLcaSVG(el, res, mode, primaryNm) {
+  const mono = 'ui-monospace,monospace';
+  const W = 1000, H = 500, lx0 = 92, mt = 74, lw = 760, ph = 300;
+  const fields = res.fields || [], series = res.series || [];
+  const g = [];
+  g.push(`<text x="20" y="20" fill="#E6EDF1" font-size="13" font-weight="600" font-family="${mono}">垂轴色差 (Lateral Color) · 相对主波长 ${Math.round(primaryNm)}nm · 面：像面</text>`);
+  const ok = fields.length > 0 && series.some(s => s.dy && s.dy.some(v => v != null && isFinite(v)));
+  if (!ok) {
+    el.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    el.innerHTML = g.join('') + `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#9caab4" font-size="12">无数据</text>`;
+    return;
+  }
+  const fmin = Math.min(...fields), fmax = Math.max(...fields), fspan = Math.max(fmax - fmin, 1e-9);
+  const X = v => lx0 + (v - fmin) / fspan * lw;
+  let ymax = 0;
+  for (const s of series) for (const v of (s.dy || [])) if (v != null && isFinite(v)) ymax = Math.max(ymax, Math.abs(v));
+  ymax = Math.max(ymax, 1e-6) * 1.18;
+  const Y = v => mt + ph * (0.5 - (v / ymax) * 0.5);
+  for (let k = 0; k <= 4; k++) {
+    const x = lx0 + lw * k / 4, fv = fmin + fspan * k / 4;
+    g.push(`<line x1="${x.toFixed(1)}" y1="${mt}" x2="${x.toFixed(1)}" y2="${mt + ph}" stroke="${k === 0 ? '#6D7B86' : '#1b232d'}" stroke-width="1"/>`);
+    g.push(`<text x="${x.toFixed(1)}" y="${mt + ph + 16}" text-anchor="middle" fill="#9caab4" font-size="11" font-family="${mono}">${fv.toFixed(2)}</text>`);
+  }
+  for (let k = -2; k <= 2; k++) {
+    const v = ymax * k / 2, y = Y(v);
+    g.push(`<line x1="${lx0}" y1="${y.toFixed(1)}" x2="${lx0 + lw}" y2="${y.toFixed(1)}" stroke="${k === 0 ? '#4F7D89' : '#1b232d'}" stroke-width="${k === 0 ? 1.2 : 1}"/>`);
+    g.push(`<text x="${lx0 - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#9caab4" font-size="11" font-family="${mono}">${v === 0 ? '0' : v.toFixed(2)}</text>`);
+  }
+  g.push(`<rect x="${lx0}" y="${mt}" width="${lw}" height="${ph}" fill="none" stroke="#4F7D89" stroke-width="1"/>`);
+  g.push(`<text x="${lx0 + lw / 2}" y="${mt - 10}" text-anchor="middle" fill="#E6EDF1" font-size="11.5" font-family="${mono}">Δ像高 (µm，相对主波长)</text>`);
+  g.push(`<text x="${lx0 + lw / 2}" y="${mt + ph + 34}" text-anchor="middle" fill="#9caab4" font-size="11" font-family="${mono}">${mode === 'height' ? '像高 (mm)' : '半视场角 (°)'}</text>`);
+  for (const s of series) {
+    const c = adaptHexStr(s.color || '#ffb300');
+    let seg = [];
+    const flush = () => { if (seg.length >= 2) g.push(`<polyline points="${seg.join(' ')}" fill="none" stroke="${c}" stroke-width="1.7"/>`); seg = []; };
+    for (let i = 0; i < fields.length; i++) {
+      const v = s.dy[i];
+      if (v == null || !isFinite(v)) { flush(); continue; }
+      seg.push(`${X(fields[i]).toFixed(1)},${Y(v).toFixed(1)}`);
+      g.push(`<circle cx="${X(fields[i]).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="1.5" fill="${c}"/>`);
+    }
+    flush();
+  }
+  const rx = lx0 + lw + 24, ry = mt;
+  g.push(`<text x="${rx}" y="${ry}" fill="#E6EDF1" font-size="12" font-family="${mono}">波长</text>`);
+  series.forEach((s, i) => {
+    const y = ry + 22 + i * 18;
+    g.push(`<rect x="${rx}" y="${y - 10}" width="14" height="4" fill="${adaptHexStr(s.color || '#ffb300')}"/>`);
+    g.push(`<text x="${rx + 20}" y="${y - 4}" fill="#dce7f0" font-size="11" font-family="${mono}">${Math.round(s.nm)}nm${Math.abs(s.nm - primaryNm) < 1e-6 ? ' (主)' : ''}</text>`);
+  });
+  const imax = fields.length - 1;
+  let worst = null;
+  for (const s of series) { const v = s.dy[imax]; if (v == null || !isFinite(v)) continue; if (!worst || Math.abs(v) > Math.abs(worst.v)) worst = { v, nm: s.nm }; }
+  const ty = ry + 22 + series.length * 18 + 20;
+  g.push(`<text x="${rx}" y="${ty}" fill="#AEBECB" font-size="11" font-family="${mono}">最大视场 Δ=${worst ? worst.v.toFixed(2) : '—'}µm</text>`);
+  if (worst) g.push(`<text x="${rx}" y="${ty + 18}" fill="#AEBECB" font-size="11" font-family="${mono}">(${Math.round(worst.nm)}nm)</text>`);
+  el.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  el.innerHTML = g.join('');
+}
 function populateIllumSelects() {
   if (!illumWavelength) return;
   const wl = activeLambdas().lambdas;
@@ -1566,7 +1630,7 @@ function renderMtfSVG(el, d) {
 // ---- P0b：MTF 离焦曲线（真实波前瞳函数 + 离焦相位扫描）----
 // ---------- 离焦 MTF 加速：B(缓存) + C(Worker 并行) ----------
 const _USE_WORKERS = true;
-const _FOCUS_VER = '1.5.28';
+const _FOCUS_VER = '1.5.29';
 let _mtfGen = 0;
 let _focusPool = null;
 let _focusCores = 0;
