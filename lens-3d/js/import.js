@@ -7,6 +7,77 @@ function fixGlass(g) {
   return g.trim().replace(/^["']|["']$/g, '').replace(/_HIKARI$/i, '');
 }
 
+// ---- 坐标断点(COORDBRK)：把累积坐标架烘焙成逐面 decX/decY + tilt，并移除断点面 ----
+// R = Rz·Ry·Rx（与 core/surface 一致）；忽略倾斜带来的轴向位移(小角度近似)。
+function _rotXYZ(rx, ry, rz) {
+  const d = Math.PI / 180;
+  const cx = Math.cos(rx * d), sx = Math.sin(rx * d);
+  const cy = Math.cos(ry * d), sy = Math.sin(ry * d);
+  const cz = Math.cos(rz * d), sz = Math.sin(rz * d);
+  return [
+    [cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx],
+    [sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx],
+    [-sy, cy * sx, cy * cx],
+  ];
+}
+function _matMul(A, B) {
+  const C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++)
+    C[i][j] = A[i][0] * B[0][j] + A[i][1] * B[1][j] + A[i][2] * B[2][j];
+  return C;
+}
+function _eulerFromR(R) {
+  const sy = Math.max(-1, Math.min(1, -R[2][0]));
+  const ry = Math.asin(sy), cy = Math.cos(ry);
+  let rx, rz;
+  if (Math.abs(cy) > 1e-9) { rx = Math.atan2(R[2][1], R[2][2]); rz = Math.atan2(R[1][0], R[0][0]); }
+  else { rx = Math.atan2(-R[1][2], R[1][1]); rz = 0; }
+  return [rx, ry, rz].map(v => v * 180 / Math.PI);
+}
+function applyCoordBreaks(list, stopIdx) {
+  if (!list.some(s => s && s._cb)) return { list, stopIdx };
+  const n = list.length;
+  const zs = new Array(n); zs[0] = 0;
+  for (let i = 1; i < n; i++) { const j = i - 1; const t = (j >= 1 && isFinite(list[j] && list[j].thi)) ? list[j].thi : 0; zs[i] = zs[i - 1] + t; }
+  let R = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  let A = [0, 0, 0], az = 0;
+  for (let i = 1; i < n; i++) {
+    const s = list[i]; if (!s) continue;
+    const dz = zs[i] - az;
+    A = [A[0] + R[0][2] * dz, A[1] + R[1][2] * dz, A[2] + R[2][2] * dz]; az = zs[i];
+    if (s._cb) {
+      const cb = s._cb; const dx = +cb[0] || 0, dy = +cb[1] || 0;
+      const Rc = _rotXYZ(+cb[2] || 0, +cb[3] || 0, +cb[4] || 0);
+      const applyDec = () => { A = [A[0] + R[0][0] * dx + R[0][1] * dy, A[1] + R[1][0] * dx + R[1][1] * dy, A[2] + R[2][0] * dx + R[2][1] * dy]; };
+      if ((cb[5] | 0) === 1) { R = _matMul(R, Rc); applyDec(); }   // 先倾斜后偏心
+      else { applyDec(); R = _matMul(R, Rc); }                     // 先偏心后倾斜
+      continue;
+    }
+    if (s.type === SURF.OBJECT) continue;
+    const r0 = _rotXYZ(+s.tiltX || 0, +s.tiltY || 0, +s.tiltZ || 0);
+    const [tx, ty, tz] = _eulerFromR(_matMul(R, r0));
+    s.decX = (+s.decX || 0) + A[0];
+    s.decY = (+s.decY || 0) + A[1];
+    s.tiltX = tx; s.tiltY = ty; s.tiltZ = tz;
+  }
+  // 移除断点面；其厚度转移到上一保留面，保持后续面基准 z 不变
+  const out = []; let removedBeforeStop = 0, stopWasCB = false;
+  for (let i = 0; i < n; i++) {
+    const s = list[i];
+    if (s && s._cb) {
+      if (i < stopIdx) removedBeforeStop++;
+      else if (i === stopIdx) stopWasCB = true;
+      const prev = out[out.length - 1];
+      if (prev && s.thi != null && isFinite(s.thi)) prev.thi = (isFinite(prev.thi) ? prev.thi : 0) + s.thi;
+      continue;
+    }
+    out.push(s);
+  }
+  let ns = stopIdx - removedBeforeStop;
+  if (stopWasCB) ns = Math.max(0, out.length - 1);
+  return { list: out, stopIdx: ns };
+}
+
 // ---------------- Zemax .zmx ----------------
 export function parseZmx(text) {
   // 若文本像 UTF-16（BOM 或含 NUL 字节），按 UTF-16LE 重新解码
@@ -46,6 +117,7 @@ export function parseZmx(text) {
       }
       case 'STOP': stopIdx = curIdx; break;   // Zemax 用该标记标注当前面为光阑
       case 'TYPE': {
+        if (cur && rest[0]?.toUpperCase() === 'COORDBRK') { cur._cb = cur._cb || [0, 0, 0, 0, 0, 0]; break; }
         if (cur && rest[0]?.toUpperCase() === 'STANDARD' && cur.type !== SURF.OBJECT && cur.type !== SURF.IMAGE)
           cur.type = SURF.STD;
         break;
@@ -71,17 +143,18 @@ export function parseZmx(text) {
         }
         break;
       }
-      case 'XDE': if (cur) cur.decX = parseFloat(rest[0]) || 0; break;              // 偏心 X (mm)
-      case 'YDE': if (cur) cur.decY = parseFloat(rest[0]) || 0; break;              // 偏心 Y (mm)
-      case 'ADE': if (cur) cur.tiltX = parseFloat(rest[0]) || 0; break;             // 倾斜 绕X (度)
-      case 'BDE': if (cur) cur.tiltY = parseFloat(rest[0]) || 0; break;             // 倾斜 绕Y (度)
-      case 'CDE': if (cur) cur.tiltZ = parseFloat(rest[0]) || 0; break;             // 倾斜 绕Z (度)
+      case 'XDE': if (cur) { if (cur._cb) cur._cb[0] = parseFloat(rest[0]) || 0; else cur.decX = parseFloat(rest[0]) || 0; } break;
+      case 'YDE': if (cur) { if (cur._cb) cur._cb[1] = parseFloat(rest[0]) || 0; else cur.decY = parseFloat(rest[0]) || 0; } break;
+      case 'ADE': if (cur) { if (cur._cb) cur._cb[2] = parseFloat(rest[0]) || 0; else cur.tiltX = parseFloat(rest[0]) || 0; } break;
+      case 'BDE': if (cur) { if (cur._cb) cur._cb[3] = parseFloat(rest[0]) || 0; else cur.tiltY = parseFloat(rest[0]) || 0; } break;
+      case 'CDE': if (cur) { if (cur._cb) cur._cb[4] = parseFloat(rest[0]) || 0; else cur.tiltZ = parseFloat(rest[0]) || 0; } break;
       case 'DIAM': if (cur) cur.semi = parseFloat(rest[0]); break;                 // 净口径 CA（通光半口径）
       case 'MDIA': case 'MEMA': if (cur) cur.mSemi = parseFloat(rest[0]); break;    // 机械半直径
       case 'SCAA': case 'SCYA': case 'SCAX': break;                                // 非圆形通光，暂忽略
       case 'CONI': if (cur) cur.k = parseFloat(rest[0]); break;
       case 'PARM': { // Zemax 偶次非球面：PARM n = ρ^(2n) 项（PARM1=ρ², PARM2=ρ⁴, PARM3=ρ⁶,…）
         const n = parseInt(rest[0], 10); const p = parseFloat(rest[1]);
+        if (cur && cur._cb) { if (n >= 1 && n <= 6 && isFinite(p)) cur._cb[n - 1] = p; break; }   // 坐标断点参数
         if (cur && isFinite(p)) {
           if (n >= 2) {
             const idx = n - 2;              // ρ^(2n) -> asph[idx] = ρ^(4+2·idx)
@@ -151,13 +224,15 @@ export function parseZmx(text) {
   // 收尾：Zemax 的最后一个面(R=0)即像面，直接标记而非重复添加
   const last = kept[kept.length - 1];
   if (last && last.type !== SURF.IMAGE) last.type = SURF.IMAGE;
-  sys.surfaces = kept;
+  const cbRes = applyCoordBreaks(kept, stopIdx);
+  stopIdx = cbRes.stopIdx;
+  sys.surfaces = cbRes.list;
   sys.fno = fnum; sys.enpd = enpd;
   // 有入瞳直径(ENPD)且未给 F# -> 用 ENPD 定义孔径
   if (isFinite(enpd) && enpd > 0 && (fnum == null || !isFinite(fnum))) sys.apmode = 'enpd';
-  if (stopIdx >= 0 && stopIdx < kept.length) sys.stopIndex = stopIdx;
+  if (stopIdx >= 0 && stopIdx < sys.surfaces.length) sys.stopIndex = stopIdx;
   // 若首面是物面则厚度应为物距
-  const obj = kept[0];
+  const obj = sys.surfaces[0];
   if (obj && obj.type === SURF.OBJECT) {
     sys.objectDist = isFinite(obj.thi) && obj.thi > 0 && obj.thi < 1e6 ? obj.thi : Infinity;
   }
