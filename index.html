@@ -67,7 +67,7 @@
 <body>
 <div class="wrap">
   <h1>光学镜头模型3d可视化</h1>
-  <div class="sub">浏览器端光学镜头 3D 可视化 · 纯前端零后端 &nbsp;<span class="badge">v3.0</span></div>
+  <div class="sub">浏览器端光学镜头 3D 可视化 · 纯前端零后端 &nbsp;<span class="badge">v3.0.25</span></div>
   <div class="stats" id="siteStats">
     <span id="busuanzi_container_site_uv">访客 <b id="busuanzi_site_uv">–</b> 人</span>
     <span class="sep">·</span>
@@ -78,7 +78,7 @@
   <div class="grid">
     <a class="card" href="./lens-3d/">
       <div class="t"><em>3D 工程</em> · lens-3d</div>
-      <div class="d">数据管理器 + 3D/2D 剖面 + 实光线追迹（一阶量 EFL/BFL/F#、渐晕、点列图、相对照度、MTF）。视图可切等轴测 / X-Y / Y-Z / X-Z / 2D。</div>
+      <div class="d">数据管理器 + 3D/2D 剖面 + 实光线追迹（一阶量、渐晕、点列 / 照度 / MTF / 像差 / 公差）。支持逐面/元素组偏心·倾斜、Zemax 坐标断点导入、补偿器步进对焦、垂轴色差；视图可切等轴测 / X-Y / Y-Z / X-Z / 2D。</div>
       <div class="u">./lens-3d/</div>
     </a>
     <a class="card" href="https://anvcor.github.io/lens-bench" target="_blank" rel="noopener">
@@ -94,6 +94,25 @@
   </div>
 
   <div class="ver">
+    <div class="ver-head">
+      <span class="ver-tag">v3.0.25</span>
+      <span class="ver-date">2026-12-11</span>
+    </div>
+
+    <div class="ver-sec">
+      <div class="ver-h">v3.0.25 更新（M4 6-DOF 与桌面版）</div>
+      <ul class="ver-list">
+        <li><b>偏心/倾斜参与追迹</b>：逐面 DEC X/Y + TILT X/Y/Z 局部坐标追迹；零偏心严格回归共轴。</li>
+        <li><b>LDM 元素组</b>：新增 E 列（连续玻璃段/胶合组）；偏心/倾斜按整组联动，2D/3D 按元素刚体绘制。</li>
+        <li><b>坐标断点导入</b>：解析 Zemax COORDBRK（PARM1..6 / XDE..CDE）烘焙为逐面偏心/倾斜，并移除断点面。</li>
+        <li><b>偏心光阑瞄准</b>：主光线按光阑中心 X/Y 二维瞄准，瞳采样与自动渐晕同步。</li>
+        <li><b>补偿器与对焦</b>：补偿器面板（移动镜组/像面）+ 步进对焦至中心视场光斑最小；对焦后自动重算渐晕、按像高裁掉圈外光线。</li>
+        <li><b>像差补全</b>：新增「垂轴色差(倍率色差)」曲线；视场/波长改为可折叠表格；2D/3D 按视场分色。</li>
+        <li><b>桌面版</b>：Electron 便携 exe（内置本地静态服务器），Windows 双击运行。</li>
+        <li><b>构建与回归</b>：npm test（公差 / 偏轴 / 坐标断点三类自测）；默认镜头改为双高斯 Advanced_SC。</li>
+      </ul>
+    </div>
+
     <div class="ver-head">
       <span class="ver-tag">v3.0</span>
       <span class="ver-date">2026-12-10</span>
@@ -144,10 +163,10 @@
     <div class="ver-sec">
       <div class="ver-h">未来更新计划</div>
             <ul class="ver-list plan">
-        <li>6-DOF 偏心 / 倾斜：面局部坐标架 + 偏心(X/Y)/倾斜真实参与追迹，3D 六自由度调节（灰度 0.1mm/0.1° → 加大 → Zemax 坐标断点对拍）。</li>
-        <li>公差扩展：偏心/倾斜、折射率(nd)、多波长加权判据；试验分块多 Worker 加速。</li>
-        <li>双镜头对比页 / 关于页；性能优化。</li>
-        <li>优化（DLS 局部优化，可选）；Electron 桌面安装包 + 文档。</li>
+        <li>6-DOF 续：逐面偏心/倾斜、元素组联动、坐标断点导入、偏心光阑瞄准已完成；待补 3D 六自由度拖拽手柄与更多 Zemax 对拍。</li>
+        <li>公差偏轴项：厚度/半径/nd 已完成；待补 偏心/倾斜 扰动项（含对焦补偿）。</li>
+        <li>双镜头对比页 / 关于页；性能优化（首屏与大数据集）。</li>
+        <li>优化（DLS 局部优化，可选）；桌面安装包/签名/自动更新；应用图标。</li>
       </ul>
     </div>
   </div>
