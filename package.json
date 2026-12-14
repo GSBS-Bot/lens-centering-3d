@@ -1,7 +1,9 @@
 {
   "name": "lens-centering-3d",
+  "version": "3.0.24",
   "private": true,
-  "description": "开发用脚本（bench 回归/对拍）。站点本身纯静态、无需构建；本文件不参与页面部署。",
+  "main": "desktop/main.cjs",
+  "description": "开发用脚本（bench 回归/对拍）与 Electron 桌面壳。站点本身纯静态、无需构建；本文件不参与页面部署。",
   "scripts": {
     "bench": "node bench/run.mjs",
     "bench:js": "node bench/run.mjs --no-optiland",
@@ -12,6 +14,35 @@
     "test:tol": "node bench/prep.mjs && node bench/tol_selftest.mjs",
     "test:dec-tilt": "node bench/prep.mjs && node bench/dec_tilt_selftest.mjs",
     "test:coordbreak": "node bench/prep.mjs && node bench/coordbreak_selftest.mjs",
-    "test": "node bench/prep.mjs && node bench/tol_selftest.mjs && node bench/dec_tilt_selftest.mjs && node bench/coordbreak_selftest.mjs"
+    "test": "node bench/prep.mjs && node bench/tol_selftest.mjs && node bench/dec_tilt_selftest.mjs && node bench/coordbreak_selftest.mjs",
+    "desktop": "electron .",
+    "dist": "electron-builder --win portable"
+  },
+  "build": {
+    "appId": "com.lens3d.centering",
+    "productName": "LensCentering3D",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "desktop/**",
+      "lens-3d/**",
+      "lenses/**",
+      "测试zemax文件/**",
+      "index.html",
+      "busuanzi.min.js",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "artifactName": "LensCentering3D-${version}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
   }
 }

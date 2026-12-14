@@ -4,7 +4,14 @@
 ; 每次迭代在本文件登记: 版本号 / 日期 / 新增与修复 / 灰度(自测)
 
 --------------------------------------------------------------------
-v3.0.23  [2026-12-11]  M4 第六步：Zemax 坐标断点(COORDBRK) 导入
+v3.0.24  [2026-12-11]  元素分组增强 + Electron 桌面版(便携 exe)
+  - LDM 新增「E」元素组列：连续玻璃段/胶合组为一个元素；编辑 X偏/Y偏/倾X/倾Y/倾Z 时按整组联动(撤销有效)。
+  - 3D/2D 仍按元素前表面刚体绘制；胶合组整体一致。
+  - 桌面：desktop/main.cjs(Electron 主进程) + 内置静态服务器(避免 file:// CORS)，加载 lens-3d/index.html；package.json 增加 main/desktop/dist 与 electron-builder 便携配置；node_modules/dist 已 gitignore。
+  - 产物：dist/LensCentering3D-3.0.24.exe (Windows 便携版, 约106MB, 未签名; 启动冒烟通过)。
+  - 版本：APP 3.0.24；ldm 0.8.6；CSS 1.5.41；main 1.5.54。
+
+--------------------------------------------------------------------v3.0.23  [2026-12-11]  M4 第六步：Zemax 坐标断点(COORDBRK) 导入
   - import.js：识别 TYPE COORDBRK + PARM1..6(XDE,YDE,ADE,BDE,CDE,Order) 及 XDE/YDE/ADE/BDE/CDE 写法。
   - 顺序累加坐标架(平移沿当前局部 z、断点处偏心+绕点旋转)，把累积帧烘焙成逐面 decX/decY + tiltXYZ，并移除断点面(厚度并入上一面)。
   - 反向断点(取负参数)使倾角归零；其后表面按元素位移平移(忽略倾斜引起的轴向位移，小角度近似)。

@@ -79,7 +79,7 @@ export class LDM {
     this.selected = select ?? this.selected;
     const NA = this.asphCols();
     // 表头（含圆锥系数 k 与动态 A 系数列）
-    let hd = '<th title="点击设为光阑">#</th><th>类型</th><th>Y 半径 R</th><th>厚度 THI</th>' +
+    let hd = '<th title="点击设为光阑">#</th><th title="镜片元素组（同组一起偏心/倾斜）">E</th><th>类型</th><th>Y 半径 R</th><th>厚度 THI</th>' +
       '<th title="偏心 X (mm)">X偏</th><th title="偏心 Y (mm)">Y偏</th>' +
       '<th title="绕 X 倾斜 (°)">倾X</th><th title="绕 Y 倾斜 (°)">倾Y</th><th title="绕 Z 倾斜 (°)">倾Z</th>' +
       '<th>玻璃</th><th title="净口径通光半半径">净口径 CA</th><th title="机械半直径">机械半径 M</th>' +
@@ -88,8 +88,11 @@ export class LDM {
     this.thead.innerHTML = hd;
 
     this.tbody.innerHTML = '';
+    const { gid } = this.elementGroups();
     sys.surfaces.forEach((s, i) => {
       const tr = document.createElement('tr');
+      const eg = gid[i];
+      if (eg >= 0) tr.classList.add('elg' + (eg % 2));
       if (i === this.selected) tr.classList.add('sel');
       if (s.type === SURF.STO) tr.classList.add('sto');
       if (s.type === SURF.IMAGE || s.type === SURF.OBJECT) tr.classList.add('fixed');
@@ -99,6 +102,7 @@ export class LDM {
       for (let j = 0; j < NA; j++) aCells += this.cellA(s, j, asphDisp(s.asph[j]));
       tr.innerHTML = `
         <td class="num">${s.type === SURF.STO ? '⨀' : '○'} ${num}${i === sys.stopIndex ? ' <b title="光阑">A</b>' : ''}</td>
+        <td class="el${eg >= 0 ? ' el' + (eg % 2) : ''}" title="${eg >= 0 ? ('元素组 E' + (eg + 1)) : ''}">${eg >= 0 ? ('E' + (eg + 1)) : ''}</td>
         <td class="type" data-typ="${i}" title="点击设为光阑">${s.isAspheric() ? '非球面' : (TYPE_LABEL[s.type] ?? s.type)}</td>
         ${this.cell(s, 'radius', { step: 0.001 })}
         ${this.cell(s, 'thi', { step: 0.001 })}
@@ -174,6 +178,22 @@ export class LDM {
 
   idx(s) { return this.sys.surfaces.indexOf(s); }
 
+  // 镜片元素组：连续玻璃段(含胶合面)为一个元素；返回每个面所属组 id(-1=非元素)
+  elementGroups() {
+    const n = this.sys ? this.sys.surfaces.length : 0;
+    const gid = new Array(n).fill(-1);
+    let g = 0;
+    const isG = (i) => { const s = this.sys.surfaces[i]; const gl = s && s.glass; return !!gl && !/^AIR$/i.test(gl); };
+    for (let i = 1; i < n - 1; i++) {
+      if (gid[i] !== -1 || !isG(i)) continue;
+      let j = i;
+      while (j < n - 1 && isG(j)) { gid[j] = g; j++; }
+      if (j < n) gid[j] = g;        // 出射面
+      g++;
+    }
+    return { gid, count: g };
+  }
+
   // 输入事件代理：改变模型 -> 压栈 -> onChange
   init(render, onChange) {
     this.tbody.addEventListener('input', e => {
@@ -206,15 +226,15 @@ export class LDM {
       else if (key === 'mSemi') { s.mSemi = raw === '—' ? null : parseNum(raw); }
       else { s[key] = parseNum(raw); }
       if (key === 'decX' || key === 'decY' || key === 'tiltX' || key === 'tiltY' || key === 'tiltZ') {
-        const n = this.sys.surfaces.length;
-        const isG = (j) => { const g = this.sys.surfaces[j] && this.sys.surfaces[j].glass; return !!g && !/^AIR$/i.test(g); };
-        let mate = -1;
-        if (i + 1 < n && isG(i)) mate = i + 1;
-        else if (i - 1 >= 0 && isG(i - 1)) mate = i - 1;
-        if (mate >= 0) {
-          this.sys.surfaces[mate][key] = s[key];
-          const mi = this.tbody.querySelector(`input[data-key="${key}"][data-i="${mate}"]`);
-          if (mi) mi.value = inp.value;
+        const { gid } = this.elementGroups();
+        const g = gid[i];
+        if (g >= 0) {
+          for (let j = 0; j < gid.length; j++) {
+            if (j === i || gid[j] !== g) continue;
+            this.sys.surfaces[j][key] = s[key];
+            const mi = this.tbody.querySelector(`input[data-key="${key}"][data-i="${j}"]`);
+            if (mi) mi.value = inp.value;
+          }
         }
       }
       if (key === 'radius') s.type = s.radius === 0 || !isFinite(s.radius) ? SURF.FLAT : SURF.STD;

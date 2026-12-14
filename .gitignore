@@ -23,3 +23,8 @@ serve_nocache.py
 
 # bench 运行时临时目录
 bench/.tmp/
+
+# Node/Electron 本地依赖与打包产物
+node_modules/
+dist/
+desktop/out/

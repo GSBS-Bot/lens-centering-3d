@@ -238,6 +238,9 @@ select:hover { border-color: var(--accent); }
 .ldm td { padding: 3px 5px; }
 .ldm td.num { white-space: nowrap; color: var(--fg); }
 .ldm td.type { color: var(--warn); white-space: nowrap; }
+.ldm td.el { text-align: center; color: var(--dim2); font-size: 10.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ldm td.el.el0 { color: #4cc2ff; }
+.ldm td.el.el1 { color: #ffb021; }
 .ldm input { width: 100%; min-width: 58px; background: transparent; color: var(--fg);
   border: 1px solid transparent; border-radius: var(--r-sm); padding: 4px 5px; font-size: 12px;
   font-variant-numeric: tabular-nums; }
