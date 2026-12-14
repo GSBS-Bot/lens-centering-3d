@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three/three.module.js?v=0.8.4';
 import { OrbitControls } from '../vendor/three/OrbitControls.js?v=0.8.4';
 import { System, demoSingleElement, DEMO_LENSES, ELEMENTS } from './model.js?v=0.8.4';
-import { buildSystemGroup, buildSurfaceMarker, renderLayoutSVG, layoutBadge, setTheme3D } from './geom.js?v=1.1.9';
+import { buildSystemGroup, buildSurfaceMarker, renderLayoutSVG, layoutBadge, setTheme3D } from './geom.js?v=1.1.10';
 import { LDM } from './ldm.js?v=0.8.5';
 import { importFile, importFriendJson, exportZmx } from './import.js?v=1.5.30';
 import { traceFields, firstOrder, autoVignette, traceSpot, traceIllumination, traceWavefront, traceRayFan, fieldAberrations, longitudinalAberration, bestFocus, toleranceAnalysis, summarize, focusComps } from './trace.js?v=1.5.43';

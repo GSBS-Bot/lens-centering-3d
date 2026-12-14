@@ -51,15 +51,23 @@ export function buildLensBody(front, back, { segments = 80, samples = 48 } = {})
   return geo;
 }
 
-// 元素级刚体姿态（度→四元数；R=Rz·Ry·Rx，与 core/surface 的 rotMatXYZ 一致）
-function elemQuat(front) {
+// 元素级刚体姿态：R=Rz·Ry·Rx（度），与 core/surface 的 rotMatXYZ 一致
+function elemR3(front) {
   const d = Math.PI / 180;
   const rx = (+front.tiltX || 0) * d, ry = (+front.tiltY || 0) * d, rz = (+front.tiltZ || 0) * d;
   const cx = Math.cos(rx), sx = Math.sin(rx), cy = Math.cos(ry), sy = Math.sin(ry), cz = Math.cos(rz), sz = Math.sin(rz);
+  return [
+    [cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx],
+    [sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx],
+    [-sy, cy * sx, cy * cx],
+  ];
+}
+function elemQuat(front) {
+  const R = elemR3(front);
   const m = new THREE.Matrix4().set(
-    cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx, 0,
-    sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx, 0,
-    -sy, cy * sx, cy * cx, 0,
+    R[0][0], R[0][1], R[0][2], 0,
+    R[1][0], R[1][1], R[1][2], 0,
+    R[2][0], R[2][1], R[2][2], 0,
     0, 0, 0, 1);
   return new THREE.Quaternion().setFromRotationMatrix(m);
 }
@@ -281,18 +289,19 @@ export function renderLayoutSVG(svg, sys, surfaceList, opts = {}) {
   const elements = [];
   let minZ = 1e9, maxZ = -1e9, maxY = 0;
 
-  // 光学面只画到净口径(CA=semi)，超出的机械边缘平切到 bodyR —— 使 CA 与 2D 图对应
-  const profile = (s, zVertex, ownSd, drawSd) => {
+  // 光学面只画到净口径(CA=semi)，超出的机械边缘平切到 bodyR —— 使 CA 与 2D 图对应。
+  // 返回元素局部坐标 [zLocal, y]（前顶点为原点）。
+  const profile = (s, zOff, ownSd, drawSd) => {
     const shape = s.toShape();
     const lim = Math.min(ownSd, drawSd);
     const flat = drawSd > lim + 1e-9;
-    const zEdge = zVertex + surfaceSag(lim, shape);
+    const zEdge = zOff + surfaceSag(lim, shape);
     const pts = [];
     if (flat) pts.push([zEdge, -drawSd]);
     const N = 40;
     for (let i = 0; i <= N; i++) {
       const r = -lim + 2 * lim * i / N;
-      pts.push([zVertex + surfaceSag(Math.abs(r), shape), r]);
+      pts.push([zOff + surfaceSag(Math.abs(r), shape), r]);
     }
     if (flat) pts.push([zEdge, drawSd]);
     return pts;
@@ -309,8 +318,16 @@ export function renderLayoutSVG(svg, sys, surfaceList, opts = {}) {
     if (!glass) continue;
     const back = sys.surfaces[i + 1];
     const bodyR = Math.max(s.mSemi ?? s.semi ?? 10, back.mSemi ?? back.semi ?? 10); // 机械边缘半径
-    const fp = profile(s, surfaceList[i].z, s.semi ?? bodyR, bodyR);
-    const bp = profile(back, surfaceList[i + 1].z, back.semi ?? bodyR, bodyR);
+    // 元素刚体：绕前顶点 V 平移(decX/decY)+旋转 R；2D 取 Y-Z 投影
+    const V = [+(s.decX || 0), +(s.decY || 0), surfaceList[i].z];
+    const R = elemR3(s);
+    const xf = (pts) => pts.map(([zl, y]) => [
+      V[2] + R[2][1] * y + R[2][2] * zl,
+      V[1] + R[1][1] * y + R[1][2] * zl,
+    ]);
+    const zBack = isFinite(s.thi) ? s.thi : (surfaceList[i + 1].z - surfaceList[i].z);
+    const fp = xf(profile(s, 0, s.semi ?? bodyR, bodyR));
+    const bp = xf(profile(back, zBack, back.semi ?? bodyR, bodyR));
     elements.push({ front: fp, back: bp, fi: i, bi: i + 1 });
     acc(fp); acc(bp);
   }
@@ -352,13 +369,14 @@ export function renderLayoutSVG(svg, sys, surfaceList, opts = {}) {
     const hs = Math.min(Math.max(st.mSemi ?? st.semi ?? 5, 0.5), maxY);
     const topH = Math.min(hs * 1.4 + 0.5, maxY);
     const zs = st.z;
-    g.push(`<line x1="${X(zs)}" y1="${Y(hs)}" x2="${X(zs)}" y2="${Y(topH)}" stroke="${INK}" stroke-width="2"/>`);
-    g.push(`<line x1="${X(zs)}" y1="${Y(-hs)}" x2="${X(zs)}" y2="${Y(-topH)}" stroke="${INK}" stroke-width="2"/>`);
+    const cy = +(sys.surfaces[sys.stopIndex].decY || 0);   // 光阑偏心 Y
+    g.push(`<line x1="${X(zs)}" y1="${Y(cy + hs)}" x2="${X(zs)}" y2="${Y(cy + topH)}" stroke="${INK}" stroke-width="2"/>`);
+    g.push(`<line x1="${X(zs)}" y1="${Y(cy - hs)}" x2="${X(zs)}" y2="${Y(cy - topH)}" stroke="${INK}" stroke-width="2"/>`);
     if (opts.highlightIdx != null && sys.stopIndex === opts.highlightIdx) {
-      g.push(`<line x1="${X(zs)}" y1="${Y(hs)}" x2="${X(zs)}" y2="${Y(topH)}" stroke="#ffd633" stroke-width="3"/>`);
-      g.push(`<line x1="${X(zs)}" y1="${Y(-hs)}" x2="${X(zs)}" y2="${Y(-topH)}" stroke="#ffd633" stroke-width="3"/>`);
+      g.push(`<line x1="${X(zs)}" y1="${Y(cy + hs)}" x2="${X(zs)}" y2="${Y(cy + topH)}" stroke="#ffd633" stroke-width="3"/>`);
+      g.push(`<line x1="${X(zs)}" y1="${Y(cy - hs)}" x2="${X(zs)}" y2="${Y(cy - topH)}" stroke="#ffd633" stroke-width="3"/>`);
     }
-    g.push(`<text x="${X(zs)}" y="${Y(topH) - 5}" fill="${INK2}" font-size="10.5" text-anchor="middle" font-family="ui-monospace, monospace">光阑</text>`);
+    g.push(`<text x="${X(zs)}" y="${Y(cy + topH) - 5}" fill="${INK2}" font-size="10.5" text-anchor="middle" font-family="ui-monospace, monospace">光阑</text>`);
   }
   // 像面刻线 + 标注：高度跟随视场/像高(取各视场主光线落点最大 |y|)
   const fh = (opts.imageMarks || []).reduce((m, x) => Math.max(m, Math.abs(x.y || 0)), 0);
