@@ -80,6 +80,8 @@ export class LDM {
     const NA = this.asphCols();
     // 表头（含圆锥系数 k 与动态 A 系数列）
     let hd = '<th title="点击设为光阑">#</th><th>类型</th><th>Y 半径 R</th><th>厚度 THI</th>' +
+      '<th title="偏心 X (mm)">X偏</th><th title="偏心 Y (mm)">Y偏</th>' +
+      '<th title="绕 X 倾斜 (°)">倾X</th><th title="绕 Y 倾斜 (°)">倾Y</th><th title="绕 Z 倾斜 (°)">倾Z</th>' +
       '<th>玻璃</th><th title="净口径通光半半径">净口径 CA</th><th title="机械半直径">机械半径 M</th>' +
       '<th title="圆锥系数">圆锥 k</th>';
     for (let j = 0; j < NA; j++) hd += `<th class="ac${j ? '' : ' ac0'}" title="偶次非球面系数">A${4 + 2 * j}</th>`;
@@ -100,6 +102,11 @@ export class LDM {
         <td class="type" data-typ="${i}" title="点击设为光阑">${s.isAspheric() ? '非球面' : (TYPE_LABEL[s.type] ?? s.type)}</td>
         ${this.cell(s, 'radius', { step: 0.001 })}
         ${this.cell(s, 'thi', { step: 0.001 })}
+        ${this.cell(s, 'decX', { step: 0.001 })}
+        ${this.cell(s, 'decY', { step: 0.001 })}
+        ${this.cell(s, 'tiltX', { step: 0.01 })}
+        ${this.cell(s, 'tiltY', { step: 0.01 })}
+        ${this.cell(s, 'tiltZ', { step: 0.01 })}
         ${this.cell(s, 'glass')}
         ${this.cell(s, 'semi', { step: 0.001 })}
         ${this.cell(s, 'mSemi', { step: 0.001 })}
@@ -198,6 +205,18 @@ export class LDM {
       else if (key === 'semi') { s.semi = raw === '—' ? null : parseNum(raw); }
       else if (key === 'mSemi') { s.mSemi = raw === '—' ? null : parseNum(raw); }
       else { s[key] = parseNum(raw); }
+      if (key === 'decX' || key === 'decY' || key === 'tiltX' || key === 'tiltY' || key === 'tiltZ') {
+        const n = this.sys.surfaces.length;
+        const isG = (j) => { const g = this.sys.surfaces[j] && this.sys.surfaces[j].glass; return !!g && !/^AIR$/i.test(g); };
+        let mate = -1;
+        if (i + 1 < n && isG(i)) mate = i + 1;
+        else if (i - 1 >= 0 && isG(i - 1)) mate = i - 1;
+        if (mate >= 0) {
+          this.sys.surfaces[mate][key] = s[key];
+          const mi = this.tbody.querySelector(`input[data-key="${key}"][data-i="${mate}"]`);
+          if (mi) mi.value = inp.value;
+        }
+      }
       if (key === 'radius') s.type = s.radius === 0 || !isFinite(s.radius) ? SURF.FLAT : SURF.STD;
       // 刷新「球面/非球面」类型标签
       const tc = this.tbody.querySelector(`.type[data-typ="${i}"]`);

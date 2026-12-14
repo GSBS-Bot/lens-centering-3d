@@ -51,6 +51,19 @@ export function buildLensBody(front, back, { segments = 80, samples = 48 } = {})
   return geo;
 }
 
+// 元素级刚体姿态（度→四元数；R=Rz·Ry·Rx，与 core/surface 的 rotMatXYZ 一致）
+function elemQuat(front) {
+  const d = Math.PI / 180;
+  const rx = (+front.tiltX || 0) * d, ry = (+front.tiltY || 0) * d, rz = (+front.tiltZ || 0) * d;
+  const cx = Math.cos(rx), sx = Math.sin(rx), cy = Math.cos(ry), sy = Math.sin(ry), cz = Math.cos(rz), sz = Math.sin(rz);
+  const m = new THREE.Matrix4().set(
+    cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx, 0,
+    sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx, 0,
+    -sy, cy * sx, cy * cx, 0,
+    0, 0, 0, 1);
+  return new THREE.Quaternion().setFromRotationMatrix(m);
+}
+
 // 由系统数据构建整条镜头；返回 { group, lensMeshes, surfaceList }
 // surfaceList: 每个面的世界坐标顶点 z（已把像面中心平移到原点 0）
 export function buildSystemGroup(sys, kind = 'solid') {
@@ -90,18 +103,24 @@ export function buildSystemGroup(sys, kind = 'solid') {
     const fi = sys.surfaces.indexOf(front);
     const bi = sys.surfaces.indexOf(back);
     const z = sys.surfaceZ(fi) + zShift;      // 前表面顶点（世界，像面中心=0）
-    mesh.position.z = z;
+    mesh.position.set(0, 0, 0);               // 元素局部：前顶点在原点
     mesh.name = 'lens';
     mesh.userData.z = z;
     mesh.userData.frontIdx = fi;
     mesh.userData.backIdx = bi;
     lensMeshes.push(mesh);
-    group.add(mesh);
 
-    // 镜片轮廓线（前后两圈机械边缘）——半透明玻璃靠它保持形体可读
+    // 元素刚体（偏心+倾绕前顶点）：镜体与轮廓线一起变换
+    const grp = new THREE.Group();
+    grp.name = 'lensElem';
+    grp.position.set(+front.decX || 0, +front.decY || 0, z);
+    grp.quaternion.copy(elemQuat(front));
+    grp.add(mesh);
+
+    // 镜片轮廓线（前后两圈机械边缘，元素局部 z）——半透明玻璃靠它保持形体可读
     const half = mechRadius(front, back);
-    const rF = z + surfaceSag(half, front.toShape());
-    const rB = z + (front.thi || 0) + surfaceSag(half, back.toShape());
+    const rF = surfaceSag(half, front.toShape());
+    const rB = (front.thi || 0) + surfaceSag(half, back.toShape());
     const rimMat = new THREE.LineBasicMaterial({
       color: THEME3D.glassEdge, transparent: true, opacity: 0.75,
     });
@@ -114,8 +133,9 @@ export function buildSystemGroup(sys, kind = 'solid') {
       const rim = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), rimMat);
       rim.name = 'lensRim';
       rim.userData.z = zz;
-      group.add(rim);
+      grp.add(rim);
     }
+    group.add(grp);
   }
 
   // 每个面的顶点 z（世界，像面中心=0）—— 供高亮/标注/取景用
@@ -178,6 +198,7 @@ export function buildSystemGroup(sys, kind = 'solid') {
   axis.add(arrow);
   group.add(axis);
 
+  group.updateMatrixWorld(true);
   return { group, lensMeshes, surfaceList, zShift };
 }
 
